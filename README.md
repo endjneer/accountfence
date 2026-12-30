@@ -136,4 +136,4 @@ guides are in Italian: [two Linux users on WSL](docs/due-utenti-wsl.md), [two ma
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The bundled Figtree font is under the [SIL Open Font License](app/font/OFL.txt).

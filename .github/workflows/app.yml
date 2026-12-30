@@ -3,7 +3,7 @@ name: Prove
 on:
   workflow_dispatch:
   push:
-    paths: ["app/**.go", "app/packaging/**", "app/build.sh", "macos/**", ".github/workflows/app.yml"]
+    paths: ["app/**.go", "app/pagina.html", "app/packaging/**", "app/build.sh", "macos/**", ".github/workflows/app.yml"]
 permissions:
   contents: read
 concurrency:

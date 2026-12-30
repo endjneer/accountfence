@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AccountFence</title>
 <style>
+  @font-face { font-family:Figtree; font-weight:300 900; src:url("data:font/woff2;base64,{{font}}") format("woff2"); }
   /* Stile di macOS 27: barra unica traslucida, gruppi arrotondati con righe, pulsanti a capsula.
      I colori scuri compaiono due volte: per il tema del sistema e per quello scelto a mano. */
   :root {
@@ -29,13 +30,14 @@
     --ombra:none; }
   * { box-sizing:border-box; }
   html { background:var(--sfondo); scroll-padding-top:72px; }
-  body { margin:0; color:var(--testo); font:14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI Variable", "Segoe UI", Ubuntu, sans-serif; -webkit-font-smoothing:antialiased; }
+  body { margin:0; color:var(--testo); font:15px/1.45 Figtree, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI Variable", "Segoe UI", Ubuntu, sans-serif; -webkit-font-smoothing:antialiased; }
   header { position:sticky; top:0; z-index:1; background:var(--barra); -webkit-backdrop-filter:blur(24px) saturate(180%); backdrop-filter:blur(24px) saturate(180%); border-bottom:1px solid var(--riga); }
   .barra { max-width:720px; min-height:56px; margin:0 auto; padding:10px 20px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
   main { max-width:720px; margin:0 auto; padding:24px 20px 56px; }
-  h1 { font-size:1.08rem; font-weight:700; letter-spacing:-.01em; margin:0 auto 0 0; }
-  h2 { font-size:1rem; font-weight:600; letter-spacing:-.005em; margin:0; overflow-wrap:anywhere; }
-  .guida > form > h2 { font-size:1.45rem; font-weight:700; letter-spacing:-.02em; }
+  h1 { font-size:1.3rem; font-weight:800; letter-spacing:-.025em; margin:0 auto 0 0; }
+  h2 { font-size:1.12rem; font-weight:700; letter-spacing:-.012em; margin:0; overflow-wrap:anywhere; }
+  .guida > form > h2 { font-size:1.75rem; line-height:1.2; font-weight:800; letter-spacing:-.03em; }
+  ul li span, textarea, .percorso { font-family:ui-monospace, "SF Mono", "Cascadia Mono", "Ubuntu Mono", Consolas, monospace !important; font-size:.86rem !important; }
   p { margin:0; }
   .tenue { color:var(--tenue); font-size:.93rem; overflow-wrap:anywhere; }
   #nota { padding:0 16px; font-size:.86rem; }
@@ -51,8 +53,8 @@
   ul { list-style:none; margin:12px 0 0 50px; padding:0; }
   li { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:9px 0; border-top:1px solid var(--riga); }
   li span { overflow-wrap:anywhere; min-width:0; }
-  button { font:inherit; font-weight:500; min-height:30px; padding:4px 14px; border-radius:99px; border:0; background:var(--tasto); color:var(--testo); cursor:pointer; flex:none; transition:background .15s; }
-  select { appearance:none; font:inherit; font-weight:500; height:30px; padding:0 14px; border:0; border-radius:99px; background:var(--tasto); color:var(--testo); cursor:pointer; }
+  button { font:inherit; font-weight:600; min-height:30px; padding:4px 14px; border-radius:99px; border:0; background:var(--tasto); color:var(--testo); cursor:pointer; flex:none; transition:background .15s; }
+  select { appearance:none; font:inherit; font-weight:600; height:30px; padding:0 14px; border:0; border-radius:99px; background:var(--tasto); color:var(--testo); cursor:pointer; }
   select:hover { background:var(--tasto-su); }
   option { background:var(--gruppo); color:var(--testo); }
   button:hover { background:var(--tasto-su); }
@@ -73,12 +75,12 @@
   .aspetto svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; }
   dialog { background:var(--foglio); -webkit-backdrop-filter:blur(30px) saturate(180%); backdrop-filter:blur(30px) saturate(180%); color:var(--testo); border:1px solid var(--bordo); border-radius:24px; box-shadow:0 20px 60px rgba(0,0,0,.3); padding:24px; width:min(480px, calc(100vw - 24px)); }
   dialog::backdrop { background:rgba(0,0,0,.3); }
-  dialog h2 { font-size:1.15rem; font-weight:700; }
+  dialog h2 { font-size:1.35rem; font-weight:800; letter-spacing:-.02em; }
   label + .tenue { margin-top:6px; }
   dialog h2 + p { margin-top:8px; }
   dialog .azioni { justify-content:flex-end; margin-top:22px; }
   #conferma { width:min(360px, calc(100vw - 24px)); }
-  label { display:block; margin-top:14px; font-weight:500; }
+  label { display:block; margin-top:14px; font-weight:600; }
   label.riga { display:flex; flex-direction:row-reverse; justify-content:space-between; gap:12px; align-items:center; font-weight:400; }
   input[type=text], input[type=email], textarea { display:block; width:100%; font:inherit; font-weight:400; padding:8px 12px; margin-top:6px; border:1px solid transparent; border-radius:10px; background:var(--campo); color:var(--testo); }
   textarea { resize:vertical; }
@@ -442,7 +444,7 @@ function passo4() {
   return [
     el("h2", { textContent: T("Fatto") }),
     el("p", { className: "tenue", textContent: T("D'ora in poi apri Claude da qui, con il pulsante accanto alla cartella. Metti i progetti di ogni account nella sua cartella:") }),
-    ...miei.map(p => el("div", { className: "voce" }, intesta(p, ...p.cartelle.map(c => el("p", { className: "tenue", textContent: c }))))),
+    ...miei.map(p => el("div", { className: "voce" }, intesta(p, ...p.cartelle.map(c => el("p", { className: "tenue percorso", textContent: c }))))),
     ...(dati.vscode === "no" ? [el("div", { className: "voce" }, el("h2", { textContent: T("Usi Claude in VS Code?") }),
       el("p", { className: "tenue", textContent: T("Collegalo: userà da solo l'account della cartella aperta.") }),
       el("div", { className: "azioni" }, el("button", { type: "button", textContent: T("Collega VS Code"), onclick: async () => { await fai("vscode", { collega: true }); if (guida) disegna(); } })))]

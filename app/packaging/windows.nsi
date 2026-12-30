@@ -19,6 +19,8 @@ Section
   File "${SRC}\AccountFenceApp.exe"
   File "${SRC}\accountfence.exe"
   File "${SRC}\accountfence-vscode.exe"
+  File "${SRC}\OFL.txt"
+  File "${SRC}\LICENSE.txt"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\AccountFence.lnk" "$INSTDIR\AccountFenceApp.exe"
   WriteRegStr HKCU "${CHIAVE}" "DisplayName" "AccountFence"
@@ -33,6 +35,8 @@ Section Uninstall
   ExecWait '"$INSTDIR\accountfence.exe" vscode scollega'
   Delete "$INSTDIR\accountfence.exe"
   Delete "$INSTDIR\accountfence-vscode.exe"
+  Delete "$INSTDIR\OFL.txt"
+  Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\AccountFence.lnk"

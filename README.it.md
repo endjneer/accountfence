@@ -137,4 +137,4 @@ Due alternative più vecchie usano utenti di sistema separati al posto dell'app.
 
 ## Licenza
 
-[MIT](LICENSE)
+[MIT](LICENSE). Il font incluso, Figtree, ha la licenza [SIL Open Font](app/font/OFL.txt).

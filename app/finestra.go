@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	_ "embed"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -16,6 +17,9 @@ import (
 	"sync"
 	"time"
 )
+
+//go:embed font/figtree.woff2
+var font []byte
 
 //go:embed pagina.html
 var pagina string
@@ -52,7 +56,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	switch q.Method + " " + q.URL.Path {
 	case "GET /":
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
 		r, _ := s.a.carica() // un registro illeggibile lo segnala la pagina
 		tema := r.Aspetto
 		if tema != "chiaro" && tema != "scuro" {
@@ -73,7 +77,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		if r.Lingua != "" {
 			scelta = daCodice(r.Lingua)
 		}
-		fmt.Fprint(w, strings.NewReplacer("{{aspetto}}", tema, "{{lingua}}", attuale, "{{scelta}}", scelta).Replace(pagina))
+		fmt.Fprint(w, strings.NewReplacer("{{font}}", base64.StdEncoding.EncodeToString(font), "{{aspetto}}", tema, "{{lingua}}", attuale, "{{scelta}}", scelta).Replace(pagina))
 	case "GET /vivo":
 		s.vivo(w, q)
 	case "GET /api/profili":
