@@ -1,6 +1,7 @@
 # Prove dell'app e degli script macOS su macchine vere. I minuti su Mac contano 10 volte.
 name: Prove
 on:
+  workflow_dispatch:
   push:
     paths: ["app/**.go", "app/packaging/**", "app/build.sh", "macos/**", ".github/workflows/app.yml"]
 permissions:
