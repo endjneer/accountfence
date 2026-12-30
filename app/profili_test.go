@@ -178,9 +178,19 @@ func TestServer(t *testing.T) {
 		t.Error("aspetto non valido accettato")
 	}
 	w := httptest.NewRecorder()
-	s.ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1:1/?t="+s.token, nil))
-	if r, _ := s.a.carica(); len(r.Profili) != 1 || !strings.Contains(w.Body.String(), `<html lang="it" data-aspetto="scuro">`) {
+	defer lingua.Store("it")
+	t.Setenv("ACCOUNTFENCE_LANG", "")
+	q := httptest.NewRequest("GET", "http://127.0.0.1:1/?t="+s.token, nil)
+	q.Header.Set("Accept-Language", "it-IT,it;q=0.9")
+	s.ServeHTTP(w, q)
+	if r, _ := s.a.carica(); len(r.Profili) != 1 || !strings.Contains(w.Body.String(), `<html lang="it" data-aspetto="scuro" data-scelta="">`) {
 		t.Error("aspetto non ricordato")
+	}
+	chiedi("127.0.0.1:1", s.token, "POST", "/api/aspetto", `{"lingua":"en"}`)
+	w = httptest.NewRecorder()
+	s.ServeHTTP(w, q)
+	if !strings.Contains(w.Body.String(), `<html lang="en" data-aspetto="scuro" data-scelta="en">`) {
+		t.Error("lingua non ricordata")
 	}
 }
 

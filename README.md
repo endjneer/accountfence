@@ -9,9 +9,12 @@ account cannot see the other's files. You still open everything as usual; the fe
 Runs on **macOS, Linux, WSL and Windows**, in the terminal and with the Claude extension for VS Code.
 A setup guide lets you give each account a nickname and signs you in.
 
-> The app itself is in Italian for now. The names of its buttons and commands are given below as they appear.
->
 > Independent project, not affiliated with or endorsed by Anthropic. "Claude" is a trademark of Anthropic.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
+  <img src="docs/window-light.png" alt="The AccountFence window with a personal and a work account" width="760">
+</picture>
 
 ## Why
 
@@ -43,8 +46,8 @@ You need [Claude Code](https://code.claude.com/docs/en/setup). Build the package
 (see [Development](#development)), then:
 
 - **Ubuntu, Debian, WSL:** `sudo apt install ./accountfence_VERSION_amd64.deb`
-- **Other Linux:** install `bubblewrap`, extract the `.tar.gz` and run `./installa.sh`
-- **macOS:** extract `accountfence-VERSION-mac.tar.gz` and run `bash installa-mac.sh` from that folder. The
+- **Other Linux:** install `bubblewrap`, extract the `.tar.gz` and run `./install.sh`
+- **macOS:** extract `accountfence-VERSION-mac.tar.gz` and run `bash install-mac.sh` from that folder. The
   app goes in `~/Applications`. It is not notarized by Apple: the script signs it for your Mac only, so do
   not copy the installed app to another Mac.
 - **Windows:** `AccountFence-VERSION-Setup.exe`. It is not signed, so SmartScreen shows a warning.
@@ -53,20 +56,20 @@ You need [Claude Code](https://code.claude.com/docs/en/setup). Build the package
 
 1. Open **AccountFence** from your applications. On WSL, type `accountfence`.
 2. The first time, a setup guide starts:
-   - **Nomi** (names): a nickname and a colour for each account, as many as you like. If an account is
+   - **Names:** a nickname and a colour for each account, as many as you like. If an account is
      already signed in on this computer, it is recognised and keeps its history.
-   - **Email e cartelle** (email and folders): each account's email and where its projects live. The
+   - **Email and folders:** each account's email and where its projects live. The
      default is `~/Claude/NICKNAME`.
-   - **Login:** one account at a time. If the browser was signed in to the wrong one, you are told.
-   - **Fine** (done): if you use VS Code, connect it here.
-3. Press **Apri Claude** (open Claude) next to a folder. Two accounts can work at the same time.
+   - **Sign in:** one account at a time. If the browser was signed in to the wrong one, you are told.
+   - **Done:** if you use VS Code, connect it here.
+3. Press **Open Claude** next to a folder. Two accounts can work at the same time.
 
-**Aggiungi account** adds an account; **Modifica** changes nickname, colour and folders. The switch at the
-top picks the appearance: automatic, light or dark.
+**Add account** adds an account; **Edit** changes nickname, colour and folders. At the top you pick the
+language (English or Italian) and the appearance: automatic, light or dark.
 
 ## VS Code
 
-Press **Collega VS Code** (or run `accountfence vscode collega`), then run "Developer: Reload Window" in
+Press **Connect VS Code** (or run `accountfence vscode connect`), then run "Developer: Reload Window" in
 VS Code. From then on the Claude extension uses the account that owns the open folder, with the same
 protection as the terminal. On WSL do this from the app installed in WSL, after opening a WSL folder in
 VS Code at least once.
@@ -79,7 +82,7 @@ VS Code at least once.
 - **What you lose:** Claude cannot read the terminals and tabs open in VS Code. This is a limit of the
   extension when another program starts it.
 - **Leave "Use Terminal" off** in the extension's settings: it bypasses AccountFence.
-- **Before uninstalling on Linux or macOS**, disconnect VS Code (**Scollega**), or the extension will not
+- **Before uninstalling on Linux or macOS**, disconnect VS Code (**Disconnect**), or the extension will not
   find the program. On Windows the uninstaller does it.
 
 Only one line of `settings.json` changes; the original is kept next to it as `.bak-accountfence`.
@@ -89,13 +92,13 @@ Only one line of `settings.json` changes; the original is kept next to it as `.b
 | | |
 |---|---|
 | `accountfence` | open the window |
-| `accountfence elenco` | list accounts and folders |
-| `accountfence aggiungi --nome N --email E --cartella C` | add an account |
+| `accountfence list` | list accounts and folders |
+| `accountfence add --name N --email E --folder F` | add an account |
 | `accountfence login NAME` | sign in |
-| `accountfence apri NAME` | start Claude in the current folder |
-| `accountfence togli NAME` | remove an account from the list; its data stays |
-| `accountfence vscode collega` / `scollega` | connect or disconnect VS Code |
-| `accountfence verifica` | check that the accounts are separated |
+| `accountfence open NAME` | start Claude in the current folder |
+| `accountfence remove NAME` | remove an account from the list; its data stays |
+| `accountfence vscode connect` / `disconnect` | connect or disconnect VS Code |
+| `accountfence check` | check that the accounts are separated |
 
 ## Good to know
 

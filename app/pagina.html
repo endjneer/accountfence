@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="it" data-aspetto="{{aspetto}}">
+<html lang="{{lingua}}" data-aspetto="{{aspetto}}" data-scelta="{{scelta}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -52,6 +52,9 @@
   li { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:9px 0; border-top:1px solid var(--riga); }
   li span { overflow-wrap:anywhere; min-width:0; }
   button { font:inherit; font-weight:500; min-height:30px; padding:4px 14px; border-radius:99px; border:0; background:var(--tasto); color:var(--testo); cursor:pointer; flex:none; transition:background .15s; }
+  select { appearance:none; font:inherit; font-weight:500; height:30px; padding:0 14px; border:0; border-radius:99px; background:var(--tasto); color:var(--testo); cursor:pointer; }
+  select:hover { background:var(--tasto-su); }
+  option { background:var(--gruppo); color:var(--testo); }
   button:hover { background:var(--tasto-su); }
   button:active { opacity:.8; }
   button.primo { background:var(--azione); color:#fff; }
@@ -119,6 +122,7 @@
     <label title="Chiaro"><input type="radio" name="aspetto" value="chiaro" aria-label="Chiaro"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.2v1.3M8 13.5v1.3M1.2 8h1.3M13.5 8h1.3M3.200 3.200l.9.9M11.900 11.900l.9.9M3.200 12.800l.9-.9M11.900 4.100l.9-.9"/></svg></label>
     <label title="Scuro"><input type="radio" name="aspetto" value="scuro" aria-label="Scuro"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.7A5.9 5.9 0 0 1 6.3 2.5a5.9 5.9 0 1 0 7.200 7.200z" stroke-linejoin="round"/></svg></label>
   </fieldset>
+  <select id="lingua" aria-label="Lingua"><option value="">Lingua: auto</option><option value="en">English</option><option value="it">Italiano</option></select>
   <button class="primo" id="nuovo">Aggiungi account</button>
 </div></header>
 <main>
@@ -160,6 +164,101 @@
 
 <script>
 const codice = new URLSearchParams(location.search).get("t");
+// I testi sono in italiano e fanno da chiave per l'inglese; {0} è la parte variabile.
+const EN = {
+  "Aspetto": "Appearance",
+  "Lingua": "Language",
+  "Lingua: auto": "Language: auto",
+  "Automatico: come il sistema": "Automatic: follows the system",
+  "Automatico": "Automatic",
+  "Chiaro": "Light",
+  "Scuro": "Dark",
+  "Aggiungi account": "Add account",
+  "L'estensione di Claude userà il profilo della cartella aperta. Dopo il cambio ricarica la finestra di VS Code.": "The Claude extension will use the profile that owns the open folder. Reload the VS Code window after changing this.",
+  "Lavoro": "Work",
+  "Email dell'account Claude": "Email of the Claude account",
+  "Cartelle di lavoro, una per riga": "Project folders, one per line",
+  "Gli altri profili non le vedranno. Se non esistono vengono create.": "The other profiles will not see them. Missing folders are created.",
+  "Colore": "Colour",
+  "Login GitHub (": "Separate GitHub login (",
+  ") separato": ")",
+  "Annulla": "Cancel",
+  "Salva": "Save",
+  "Progetti, cronologia e login restano sul computer. Le sue cartelle però non saranno più nascoste agli altri profili.": "Projects, history and login stay on this computer, but its folders will no longer be hidden from the other profiles.",
+  "Togli dall'elenco": "Remove from list",
+  "Il programma è stato chiuso. Riapri AccountFence.": "The program was closed. Reopen AccountFence.",
+  "Risposta non valida. Riapri AccountFence.": "Invalid response. Reopen AccountFence.",
+  "Su Windows la separazione dei file si basa su regole e controlli. Per una sandbox vera usa l'app dentro WSL.": "On Windows files are kept apart by rules and checks. For a real sandbox, use the app inside WSL.",
+  "Le cartelle non assegnate a un profilo restano visibili a tutti gli account.": "Folders not assigned to a profile stay visible to every account.",
+  "Collegato": "Signed in",
+  "Connesso": "Connected",
+  "Non collegato: Claude in VS Code non rispetta i profili": "Not connected: Claude in VS Code ignores the profiles",
+  "Scollega": "Disconnect",
+  "Collega VS Code": "Connect VS Code",
+  "Account sbagliato: {0}": "Wrong account: {0}",
+  "Da collegare": "Not signed in",
+  "Rifai il login": "Sign in again",
+  "Accedi": "Sign in",
+  "Apri Claude": "Open Claude",
+  "Apri Claude in {0}": "Open Claude in {0}",
+  "Modifica": "Edit",
+  "Togli": "Remove",
+  "Togliere {0}?": "Remove {0}?",
+  "Modifica {0}": "Edit {0}",
+  "Personale": "Personal",
+  "Università": "University",
+  "Clienti": "Clients",
+  "Associazione": "Volunteering",
+  "progetti": "projects",
+  "Nomi": "Names",
+  "Email e cartelle": "Email and folders",
+  "Login": "Sign in",
+  "Fine": "Done",
+  "Indietro": "Back",
+  "Come vuoi chiamare i tuoi account?": "What do you want to call your accounts?",
+  "Come vuoi chiamare il nuovo account?": "What do you want to call the new account?",
+  "Scegli un nickname che te li ricordi a colpo d'occhio. Lo vedrai qui e in basso dentro Claude, con il suo colore.": "Pick a nickname you will recognise at a glance. You will see it here and at the bottom of Claude, in its colour.",
+  "es. Personale": "e.g. Personal",
+  "es. Lavoro": "e.g. Work",
+  "Nickname dell'account {0}": "Nickname of account {0}",
+  "Colore dell'account {0}": "Colour of account {0}",
+  "Togli l'account {0}": "Remove account {0}",
+  "È l'account già in uso su questo computer ({0}). Terrà la sua cronologia.": "This is the account already in use on this computer ({0}). It keeps its history.",
+  "Idee:": "Ideas:",
+  "+ Un altro account": "+ Another account",
+  "Avanti": "Next",
+  "Ogni account vede solo le sue cartelle. Tu continui ad aprirle tutte. Se una cartella non esiste viene creata.": "Each account sees only its own folders. You can still open all of them. Missing folders are created.",
+  "nome@esempio.it": "name@example.com",
+  "Cartelle dei suoi progetti, una per riga": "Folders with its projects, one per line",
+  "Usa un login GitHub (gh) diverso dagli altri account": "Use a GitHub login (gh) separate from the other accounts",
+  "Crea gli account": "Create accounts",
+  "Tutti collegati": "All signed in",
+  "Accedi a ogni account, uno alla volta": "Sign in to each account, one at a time",
+  "Si apre un terminale e poi il browser. Prima di confermare, controlla che su claude.ai sia aperto l'account giusto: se è un altro, esci e rientra, oppure apri il link in una finestra anonima.": "A terminal opens, then your browser. Before you confirm, check that claude.ai is open on the right account: if not, sign out and back in, or open the link in a private window.",
+  "✓ Collegato": "✓ Signed in",
+  "Hai fatto il login con {0}: riprova con l'account giusto": "You signed in as {0}: try again with the right account",
+  "Accedi a {0}": "Sign in to {0}",
+  "Lo faccio dopo": "I'll do it later",
+  "Fatto": "All set",
+  "D'ora in poi apri Claude da qui, con il pulsante accanto alla cartella. Metti i progetti di ogni account nella sua cartella:": "From now on open Claude from here, with the button next to the folder. Keep each account's projects in its own folder:",
+  "Usi Claude in VS Code?": "Do you use Claude in VS Code?",
+  "Collegalo: userà da solo l'account della cartella aperta.": "Connect it: it will use the account that owns the open folder.",
+  "✓ VS Code collegato. Ricarica la sua finestra.": "✓ VS Code connected. Reload its window.",
+  "Vai ai tuoi account": "Go to your accounts",
+  "Dai un nickname a ogni account, oppure togli quelli che non ti servono.": "Give every account a nickname, or remove the ones you do not need.",
+  "Due account hanno lo stesso nickname: cambiane uno.": "Two accounts have the same nickname: change one."
+};
+const inglese = document.documentElement.lang === "en";
+const T = (s, x) => ((inglese && EN[s]) || s).replace("{0}", () => x);
+if (inglese) {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) {
+    const n = w.currentNode, s = n.data.trim();
+    if (EN[s] && n.parentNode.localName !== "script") n.data = n.data.replace(s, () => EN[s]);
+  }
+  for (const e of document.querySelectorAll("[title], [aria-label], [placeholder]"))
+    for (const a of ["title", "aria-label", "placeholder"]) if (EN[e.getAttribute(a)]) e.setAttribute(a, EN[e.getAttribute(a)]);
+}
 const $ = id => document.getElementById(id);
 const colori = ["#3b82f6", "#ea580c", "#16a34a", "#a855f7", "#db2777", "#0891b2"];
 let dati = { profili: [] }, inModifica = null, guida = null, daTogliere = null;
@@ -168,8 +267,8 @@ async function chiama(via, corpo) {
   let r;
   try {
     r = await fetch("/api/" + via, { method: corpo ? "POST" : "GET", headers: { "X-Codice": codice }, body: corpo && JSON.stringify(corpo) });
-  } catch { throw new Error("Il programma è stato chiuso. Riapri AccountFence."); }
-  const d = await r.json().catch(() => ({ errore: "Risposta non valida. Riapri AccountFence." }));
+  } catch { throw new Error(T("Il programma è stato chiuso. Riapri AccountFence.")); }
+  const d = await r.json().catch(() => ({ errore: T("Risposta non valida. Riapri AccountFence.") }));
   if (!r.ok) throw Object.assign(new Error(d.errore), { indice: d.indice });
   return d;
 }
@@ -190,13 +289,13 @@ function mostra(d) {
   if (!d.profili.length && !guida) avviaGuida();
   if (guida && guida.passo === 3) disegna();
   $("nota").textContent = d.sistema === "windows"
-    ? "Su Windows la separazione dei file si basa su regole e controlli. Per una sandbox vera usa l'app dentro WSL."
-    : "Le cartelle non assegnate a un profilo restano visibili a tutti gli account.";
+    ? T("Su Windows la separazione dei file si basa su regole e controlli. Per una sandbox vera usa l'app dentro WSL.")
+    : T("Le cartelle non assegnate a un profilo restano visibili a tutti gli account.");
   $("vscode").hidden = !d.vscode || !d.profili.length;
   const si = d.vscode === "si";
-  $("stato-vscode").textContent = si ? "Collegato" : "Non collegato: Claude in VS Code non rispetta i profili";
+  $("stato-vscode").textContent = si ? T("Connesso") : T("Non collegato: Claude in VS Code non rispetta i profili");
   $("stato-vscode").className = "stato " + (si ? "bene" : "male");
-  $("collega").textContent = si ? "Scollega" : "Collega VS Code";
+  $("collega").textContent = si ? T("Scollega") : T("Collega VS Code");
   $("collega").className = si ? "" : "primo";
   $("collega").onclick = () => fai("vscode", { collega: !si });
   $("elenco").replaceChildren(...d.profili.map(carta));
@@ -212,20 +311,20 @@ function icona(p) {
 function carta(p) {
   const ok = p.collegata.toLowerCase() === p.email.toLowerCase();
   const stato = el("p", { className: "stato pillola " + (ok ? "bene" : "male"),
-    textContent: ok ? "Collegato" : p.collegata ? "Account sbagliato: " + p.collegata : "Da collegare" });
-  const login = el("button", { textContent: ok ? "Rifai il login" : "Accedi", className: ok ? "" : "primo", onclick: () => fai("login", { id: p.id }) });
+    textContent: ok ? T("Collegato") : p.collegata ? T("Account sbagliato: {0}", p.collegata) : T("Da collegare") });
+  const login = el("button", { textContent: ok ? T("Rifai il login") : T("Accedi"), className: ok ? "" : "primo", onclick: () => fai("login", { id: p.id }) });
   return el("section", { className: "carta" },
     el("div", { className: "testa" }, icona(p), el("div", {}, el("h2", { textContent: p.nome }), el("p", { className: "tenue", textContent: p.email })), stato),
     el("ul", {}, ...p.cartelle.map((c, i) => el("li", {}, el("span", { textContent: c }),
-      el("button", { textContent: "Apri Claude", ariaLabel: "Apri Claude in " + c, className: ok ? "primo" : "", disabled: !ok, onclick: () => fai("apri", { id: p.id, indice: i }) })))),
+      el("button", { textContent: T("Apri Claude"), ariaLabel: T("Apri Claude in {0}", c), className: ok ? "primo" : "", disabled: !ok, onclick: () => fai("apri", { id: p.id, indice: i }) })))),
     el("div", { className: "azioni" }, login,
-      el("button", { textContent: "Modifica", onclick: () => scheda(p) }),
-      el("button", { textContent: "Togli", onclick: () => { daTogliere = p.id; $("titolo-conferma").textContent = "Togliere " + p.nome + "?"; $("conferma").showModal(); } })));
+      el("button", { textContent: T("Modifica"), onclick: () => scheda(p) }),
+      el("button", { textContent: T("Togli"), onclick: () => { daTogliere = p.id; $("titolo-conferma").textContent = T("Togliere {0}?", p.nome); $("conferma").showModal(); } })));
 }
 function scheda(p) {
   inModifica = p;
   const f = $("modulo").elements;
-  $("titolo").textContent = "Modifica " + p.nome;
+  $("titolo").textContent = T("Modifica {0}", p.nome);
   f.nome.value = p.nome;
   f.email.value = p.email;
   f.cartelle.value = p.cartelle.join("\n");
@@ -236,7 +335,7 @@ function scheda(p) {
 }
 
 // Procedura guidata: 1 nickname, 2 email e cartelle, 3 login, 4 fine.
-const idee = ["Lavoro", "Personale", "Università", "Clienti", "Associazione"];
+const idee = [T("Lavoro"), T("Personale"), T("Università"), T("Clienti"), T("Associazione")];
 function voce(presente) {
   const n = dati.profili.length + (guida ? guida.voci.length : 0);
   return { nome: "", email: presente || "", cartelle: null, colore: colori[n % colori.length], predefinito: !!presente, github: false };
@@ -251,11 +350,11 @@ function avviaGuida() {
 function chiudiGuida() { guida = null; $("guida").hidden = true; $("pagina").hidden = false; $("nuovo").hidden = false; }
 function cartellaProposta(nome) {
   const sep = dati.sistema === "windows" ? "\\" : "/";
-  return ["~", "Claude", nome.replace(/[\\/:*?"<>|]+/g, "-").replace(/^[. ]+|[. ]+$/g, "") || "progetti"].join(sep);
+  return ["~", "Claude", nome.replace(/[\\/:*?"<>|]+/g, "-").replace(/^[. ]+|[. ]+$/g, "") || T("progetti")].join(sep);
 }
 function disegna(fuoco) {
   $("guida").hidden = false; $("pagina").hidden = true; $("nuovo").hidden = true;
-  const titoli = ["Nomi", "Email e cartelle", "Login", "Fine"];
+  const titoli = [T("Nomi"), T("Email e cartelle"), T("Login"), T("Fine")];
   const passi = el("ol", { className: "passi" }, ...titoli.map((t, i) => {
     const li = el("li", { textContent: t, className: i + 1 < guida.passo ? "fatto" : "" });
     if (i + 1 === guida.passo) li.setAttribute("aria-current", "step");
@@ -275,30 +374,30 @@ function disegna(fuoco) {
 }
 function fondo(testo, indietro, testoIndietro) {
   return el("div", { className: "fondo" },
-    indietro ? el("button", { type: "button", textContent: testoIndietro || "Indietro", onclick: indietro }) : el("span"),
+    indietro ? el("button", { type: "button", textContent: testoIndietro || T("Indietro"), onclick: indietro }) : el("span"),
     el("button", { className: "primo", textContent: testo }));
 }
 function passo1() {
   const v = guida.voci;
   return [
-    el("h2", { textContent: guida.prima ? "Come vuoi chiamare i tuoi account?" : "Come vuoi chiamare il nuovo account?" }),
-    el("p", { className: "tenue", textContent: "Scegli un nickname che te li ricordi a colpo d'occhio. Lo vedrai qui e in basso dentro Claude, con il suo colore." }),
+    el("h2", { textContent: guida.prima ? T("Come vuoi chiamare i tuoi account?") : T("Come vuoi chiamare il nuovo account?") }),
+    el("p", { className: "tenue", textContent: T("Scegli un nickname che te li ricordi a colpo d'occhio. Lo vedrai qui e in basso dentro Claude, con il suo colore.") }),
     ...v.map((x, i) => {
-      const nome = el("input", { type: "text", value: x.nome, maxLength: 40, placeholder: i ? "es. Personale" : "es. Lavoro", ariaLabel: "Nickname dell'account " + (i + 1), oninput: e => { x.nome = e.target.value; } });
+      const nome = el("input", { type: "text", value: x.nome, maxLength: 40, placeholder: i ? T("es. Personale") : T("es. Lavoro"), ariaLabel: T("Nickname dell'account {0}", i + 1), oninput: e => { x.nome = e.target.value; } });
       const riga = el("div", { className: "riga-nome" },
-        el("input", { type: "color", value: x.colore, ariaLabel: "Colore dell'account " + (i + 1), oninput: e => { x.colore = e.target.value; } }), nome);
-      if (v.length > 1) riga.append(el("button", { type: "button", textContent: "Togli", ariaLabel: "Togli l'account " + (i + 1), onclick: () => { v.splice(i, 1); guida.errore = ""; disegna(); } }));
-      return el("div", {}, riga, ...(x.predefinito ? [el("p", { className: "tenue", textContent: "È l'account già in uso su questo computer (" + x.email + "). Terrà la sua cronologia." })] : []));
+        el("input", { type: "color", value: x.colore, ariaLabel: T("Colore dell'account {0}", i + 1), oninput: e => { x.colore = e.target.value; } }), nome);
+      if (v.length > 1) riga.append(el("button", { type: "button", textContent: T("Togli"), ariaLabel: T("Togli l'account {0}", i + 1), onclick: () => { v.splice(i, 1); guida.errore = ""; disegna(); } }));
+      return el("div", {}, riga, ...(x.predefinito ? [el("p", { className: "tenue", textContent: T("È l'account già in uso su questo computer ({0}). Terrà la sua cronologia.", x.email) })] : []));
     }),
-    el("div", { className: "idee" }, el("span", { className: "tenue", textContent: "Idee:" }), ...idee.filter(n => !usato(n)).map(n =>
+    el("div", { className: "idee" }, el("span", { className: "tenue", textContent: T("Idee:") }), ...idee.filter(n => !usato(n)).map(n =>
       el("button", { type: "button", textContent: n, onclick: () => {
         const libera = v.find(x => !x.nome.trim());
         if (libera) libera.nome = n; else { v.push(voce()); v[v.length - 1].nome = n; }
         guida.errore = "";
         disegna();
       } }))),
-    el("div", { className: "azioni" }, el("button", { type: "button", textContent: "+ Un altro account", onclick: () => { v.push(voce()); guida.errore = ""; disegna(true); } })),
-    fondo("Avanti", guida.prima ? null : chiudiGuida, "Annulla"),
+    el("div", { className: "azioni" }, el("button", { type: "button", textContent: T("+ Un altro account"), onclick: () => { v.push(voce()); guida.errore = ""; disegna(true); } })),
+    fondo(T("Avanti"), guida.prima ? null : chiudiGuida, T("Annulla")),
   ];
 }
 function usato(n) { return [...dati.profili, ...guida.voci].some(x => x.nome.trim().toLowerCase() === n.toLowerCase()); }
@@ -307,19 +406,19 @@ function intesta(x, ...altro) {
 }
 function passo2() {
   return [
-    el("h2", { textContent: "Email e cartelle" }),
-    el("p", { className: "tenue", textContent: "Ogni account vede solo le sue cartelle. Tu continui ad aprirle tutte. Se una cartella non esiste viene creata." }),
+    el("h2", { textContent: T("Email e cartelle") }),
+    el("p", { className: "tenue", textContent: T("Ogni account vede solo le sue cartelle. Tu continui ad aprirle tutte. Se una cartella non esiste viene creata.") }),
     ...guida.voci.map((x, i) => {
       // La proposta segue il nickname finché non viene modificata a mano.
       if (x.cartelle === null || x.cartelle === x.proposta) x.cartelle = x.proposta = cartellaProposta(x.nome);
       return el("div", { className: "voce" }, intesta(x),
-        el("label", {}, "Email dell'account Claude", el("input", { type: "email", value: x.email, readOnly: x.predefinito, placeholder: "nome@esempio.it", oninput: e => { x.email = e.target.value; } })),
-        el("label", {}, "Cartelle dei suoi progetti, una per riga", el("textarea", { rows: 2, value: x.cartelle, oninput: e => { x.cartelle = e.target.value; } })),
+        el("label", {}, T("Email dell'account Claude"), el("input", { type: "email", value: x.email, readOnly: x.predefinito, placeholder: T("nome@esempio.it"), oninput: e => { x.email = e.target.value; } })),
+        el("label", {}, T("Cartelle dei suoi progetti, una per riga"), el("textarea", { rows: 2, value: x.cartelle, oninput: e => { x.cartelle = e.target.value; } })),
         el("label", { className: "riga" }, el("input", { type: "checkbox", checked: x.github, onchange: e => { x.github = e.target.checked; } }),
-          el("span", { textContent: "Usa un login GitHub (gh) diverso dagli altri account" })),
+          el("span", { textContent: T("Usa un login GitHub (gh) diverso dagli altri account") })),
         ...(guida.dove === i ? [el("p", { className: "male", role: "alert", textContent: guida.erroreVoce })] : []));
     }),
-    fondo("Crea gli account", () => vai(1)),
+    fondo(T("Crea gli account"), () => vai(1)),
   ];
 }
 const collegato = p => p.collegata.toLowerCase() === p.email.toLowerCase();
@@ -327,28 +426,28 @@ function passo3() {
   const miei = dati.profili.filter(p => guida.nuovi.includes(p.id));
   const tutti = miei.every(collegato), prossimo = miei.find(p => !collegato(p));
   return [
-    el("h2", { textContent: tutti ? "Tutti collegati" : "Accedi a ogni account, uno alla volta" }),
-    el("p", { className: "tenue", textContent: "Si apre un terminale e poi il browser. Prima di confermare, controlla che su claude.ai sia aperto l'account giusto: se è un altro, esci e rientra, oppure apri il link in una finestra anonima." }),
+    el("h2", { textContent: tutti ? T("Tutti collegati") : T("Accedi a ogni account, uno alla volta") }),
+    el("p", { className: "tenue", textContent: T("Si apre un terminale e poi il browser. Prima di confermare, controlla che su claude.ai sia aperto l'account giusto: se è un altro, esci e rientra, oppure apri il link in una finestra anonima.") }),
     ...miei.map(p => {
       const ok = collegato(p);
       return el("div", { className: "voce" }, intesta(p, el("p", { className: "tenue", textContent: p.email }),
-        el("p", { className: "stato " + (ok ? "bene" : p.collegata ? "male" : ""), textContent: ok ? "✓ Collegato" : p.collegata ? "Hai fatto il login con " + p.collegata + ": riprova con l'account giusto" : "Da collegare" })),
-        ...(ok ? [] : [el("div", { className: "azioni" }, el("button", { type: "button", className: p === prossimo ? "primo" : "", textContent: "Accedi a " + p.nome, onclick: () => fai("login", { id: p.id }) }))]));
+        el("p", { className: "stato " + (ok ? "bene" : p.collegata ? "male" : ""), textContent: ok ? T("✓ Collegato") : p.collegata ? T("Hai fatto il login con {0}: riprova con l'account giusto", p.collegata) : T("Da collegare") })),
+        ...(ok ? [] : [el("div", { className: "azioni" }, el("button", { type: "button", className: p === prossimo ? "primo" : "", textContent: T("Accedi a {0}", p.nome), onclick: () => fai("login", { id: p.id }) }))]));
     }),
-    tutti ? fondo("Avanti") : el("div", { className: "fondo" }, el("span"), el("button", { textContent: "Lo faccio dopo" })),
+    tutti ? fondo(T("Avanti")) : el("div", { className: "fondo" }, el("span"), el("button", { textContent: T("Lo faccio dopo") })),
   ];
 }
 function passo4() {
   const miei = dati.profili.filter(p => guida.nuovi.includes(p.id));
   return [
-    el("h2", { textContent: "Fatto" }),
-    el("p", { className: "tenue", textContent: "D'ora in poi apri Claude da qui, con il pulsante accanto alla cartella. Metti i progetti di ogni account nella sua cartella:" }),
+    el("h2", { textContent: T("Fatto") }),
+    el("p", { className: "tenue", textContent: T("D'ora in poi apri Claude da qui, con il pulsante accanto alla cartella. Metti i progetti di ogni account nella sua cartella:") }),
     ...miei.map(p => el("div", { className: "voce" }, intesta(p, ...p.cartelle.map(c => el("p", { className: "tenue", textContent: c }))))),
-    ...(dati.vscode === "no" ? [el("div", { className: "voce" }, el("h2", { textContent: "Usi Claude in VS Code?" }),
-      el("p", { className: "tenue", textContent: "Collegalo: userà da solo l'account della cartella aperta." }),
-      el("div", { className: "azioni" }, el("button", { type: "button", textContent: "Collega VS Code", onclick: async () => { await fai("vscode", { collega: true }); if (guida) disegna(); } })))]
-      : dati.vscode === "si" ? [el("p", { className: "voce bene", textContent: "✓ VS Code collegato. Ricarica la sua finestra." })] : []),
-    fondo("Vai ai tuoi account"),
+    ...(dati.vscode === "no" ? [el("div", { className: "voce" }, el("h2", { textContent: T("Usi Claude in VS Code?") }),
+      el("p", { className: "tenue", textContent: T("Collegalo: userà da solo l'account della cartella aperta.") }),
+      el("div", { className: "azioni" }, el("button", { type: "button", textContent: T("Collega VS Code"), onclick: async () => { await fai("vscode", { collega: true }); if (guida) disegna(); } })))]
+      : dati.vscode === "si" ? [el("p", { className: "voce bene", textContent: T("✓ VS Code collegato. Ricarica la sua finestra.") })] : []),
+    fondo(T("Vai ai tuoi account")),
   ];
 }
 function vai(passo) { Object.assign(guida, { passo, errore: "", dove: -1 }); disegna(true); }
@@ -356,8 +455,8 @@ async function avanti() {
   const v = guida.voci;
   if (guida.passo === 1) {
     const nomi = [...dati.profili, ...v].map(x => x.nome.trim().toLowerCase());
-    guida.errore = !v.every(x => x.nome.trim()) ? "Dai un nickname a ogni account, oppure togli quelli che non ti servono."
-      : new Set(nomi).size < nomi.length ? "Due account hanno lo stesso nickname: cambiane uno." : "";
+    guida.errore = !v.every(x => x.nome.trim()) ? T("Dai un nickname a ogni account, oppure togli quelli che non ti servono.")
+      : new Set(nomi).size < nomi.length ? T("Due account hanno lo stesso nickname: cambiane uno.") : "";
     return guida.errore ? disegna() : vai(2);
   }
   if (guida.passo === 2) {
@@ -394,6 +493,10 @@ for (const r of $("aspetto").querySelectorAll("input")) {
   r.checked = r.value === radice.dataset.aspetto;
   r.onchange = () => { radice.dataset.aspetto = r.value; chiama("aspetto", { aspetto: r.value }).catch(e => avvisa(e.message)); };
 }
+$("lingua").value = radice.dataset.scelta;
+$("lingua").onchange = async e => {
+  try { await chiama("aspetto", { lingua: e.target.value }); location.reload(); } catch (x) { avvisa(x.message); }
+};
 $("nuovo").onclick = avviaGuida;
 $("annulla").onclick = () => $("scheda").close();
 $("tieni").onclick = () => $("conferma").close();

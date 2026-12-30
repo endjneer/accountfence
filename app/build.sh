@@ -3,7 +3,7 @@
 # Servono go, dpkg-deb e makensis (apt install nsis).
 set -euo pipefail
 cd "$(dirname "$0")"
-V="${1:-0.5.0}"
+V="${1:-0.6.0}"
 export CGO_ENABLED=0
 lavoro="$(mktemp -d)"
 trap 'rm -rf "$lavoro"' EXIT
@@ -15,8 +15,8 @@ for arch in amd64 arm64; do
   t="$lavoro/accountfence-$V-linux-$arch"
   mkdir -p "$t"
   compila linux "$arch" "$t/accountfence" ""
-  cp packaging/accountfence.desktop packaging/accountfence.svg packaging/installa.sh ../README.md ../README.it.md ../LICENSE "$t/"
-  chmod 755 "$t/installa.sh"
+  cp packaging/accountfence.desktop packaging/accountfence.svg packaging/install.sh ../README.md ../README.it.md ../LICENSE "$t/"
+  chmod 755 "$t/install.sh"
   tar -C "$lavoro" --owner=0 --group=0 -czf "dist/$(basename "$t").tar.gz" "$(basename "$t")"
 
   d="$lavoro/deb-$arch"
@@ -36,8 +36,8 @@ Maintainer: AccountFence <noreply@example.com>
 Depends: bubblewrap
 Section: devel
 Priority: optional
-Description: Più account Claude Code sullo stesso computer
- Ogni profilo ha login, cronologia e cartelle proprie, invisibili agli altri.
+Description: Several Claude Code accounts on one computer, kept apart
+ Each profile has its own login, history and folders, hidden from the others.
 FINE
   dpkg-deb --root-owner-group -b "$d" "dist/accountfence_${V}_$arch.deb" >/dev/null
 done
@@ -46,7 +46,7 @@ m="$lavoro/accountfence-$V-mac"
 mkdir -p "$m"
 for arch in amd64 arm64; do compila darwin "$arch" "$m/accountfence-$arch" ""; done
 sed "s/VERSIONE/$V/" packaging/Info.plist > "$m/Info.plist"
-cp packaging/icona.icns packaging/installa-mac.sh ../README.md ../README.it.md ../LICENSE "$m/"
+cp packaging/icona.icns packaging/install-mac.sh ../README.md ../README.it.md ../LICENSE "$m/"
 tar -C "$lavoro" --owner=0 --group=0 -czf "dist/$(basename "$m").tar.gz" "$(basename "$m")"
 
 w="$lavoro/win"

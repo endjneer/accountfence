@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=AccountFence
-Comment=Più account Claude Code sullo stesso computer
+Comment=Several Claude Code accounts on one computer
+Comment[it]=Più account Claude Code sullo stesso computer
 Exec=accountfence
 Icon=accountfence
 Categories=Development;

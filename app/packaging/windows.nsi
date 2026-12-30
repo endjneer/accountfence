@@ -9,6 +9,8 @@ InstallDir "$LOCALAPPDATA\Programs\AccountFence"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+; La prima è quella usata quando il sistema ha un'altra lingua.
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Italian"
 !define CHIAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\AccountFence"
 
@@ -17,11 +19,11 @@ Section
   File "${SRC}\AccountFenceApp.exe"
   File "${SRC}\accountfence.exe"
   File "${SRC}\accountfence-vscode.exe"
-  WriteUninstaller "$INSTDIR\disinstalla.exe"
+  WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\AccountFence.lnk" "$INSTDIR\AccountFenceApp.exe"
   WriteRegStr HKCU "${CHIAVE}" "DisplayName" "AccountFence"
   WriteRegStr HKCU "${CHIAVE}" "DisplayVersion" "${VERSIONE}"
-  WriteRegStr HKCU "${CHIAVE}" "UninstallString" '"$INSTDIR\disinstalla.exe"'
+  WriteRegStr HKCU "${CHIAVE}" "UninstallString" '"$INSTDIR\uninstall.exe"'
 SectionEnd
 
 ; Profili, login e cronologia stanno in %LOCALAPPDATA%\AccountFence e non vengono toccati.
@@ -31,7 +33,7 @@ Section Uninstall
   ExecWait '"$INSTDIR\accountfence.exe" vscode scollega'
   Delete "$INSTDIR\accountfence.exe"
   Delete "$INSTDIR\accountfence-vscode.exe"
-  Delete "$INSTDIR\disinstalla.exe"
+  Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\AccountFence.lnk"
   DeleteRegKey HKCU "${CHIAVE}"

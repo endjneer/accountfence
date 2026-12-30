@@ -36,7 +36,7 @@ func (a Ambiente) daVSCode(args []string) (int, error) {
 	}
 	p := r.proprietario(dir)
 	if p == nil {
-		return 1, fmt.Errorf("%s non appartiene a nessun profilo: aggiungila a un profilo in AccountFence", dir)
+		return 1, errf("%s non appartiene a nessun profilo: aggiungila a un profilo in AccountFence", dir)
 	}
 	// Il primo argomento è il Claude incluso nell'estensione, quando c'è.
 	var argv []string
@@ -132,7 +132,7 @@ func leggiSettings(valore string) (map[string]any, error) {
 		}
 	}
 	if err := json.Unmarshal(b, &m); err != nil {
-		return nil, fmt.Errorf("--settings non è valido: %w", err)
+		return nil, errf("--settings non è valido: %w", err)
 	}
 	return m, nil
 }
@@ -179,7 +179,7 @@ func intermediario() (string, error) {
 		n += ".exe"
 	}
 	if !esiste(n) {
-		return "", fmt.Errorf("manca %s: reinstalla AccountFence", n)
+		return "", errf("manca %s: reinstalla AccountFence", n)
 	}
 	return n, nil
 }
@@ -196,7 +196,7 @@ func (a Ambiente) vscode(collega bool) ([]string, error) {
 	}
 	file := a.fileVSCode()
 	if len(file) == 0 {
-		return nil, errors.New("non trovo VS Code: aprilo almeno una volta (in WSL, con una cartella di WSL)")
+		return nil, errf("non trovo VS Code: aprilo almeno una volta (in WSL, con una cartella di WSL)")
 	}
 	var fatti []string
 	for _, f := range file {
@@ -262,7 +262,7 @@ func impostaChiave(t, chiave, valore string) (string, error) {
 		}
 		return t + "{\n    " + riga + "\n}\n", nil
 	}
-	rotto := errors.New("il file delle impostazioni non è valido: correggilo in VS Code e riprova")
+	rotto := errf("il file delle impostazioni non è valido: correggilo in VS Code e riprova")
 	if t[i] != '{' {
 		return t, rotto
 	}

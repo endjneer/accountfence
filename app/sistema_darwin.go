@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,7 +34,7 @@ func apriTerminale(args ...string) error {
 		return err
 	}
 	if out, err := exec.Command("/usr/bin/open", f).CombinedOutput(); err != nil {
-		return fmt.Errorf("non riesco ad aprire il terminale: %s", strings.TrimSpace(string(out)))
+		return errf("non riesco ad aprire il terminale: %s", strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -47,4 +46,13 @@ func apriPagina(url string) error {
 		}
 	}
 	return exec.Command("/usr/bin/open", url).Run()
+}
+
+// linguaSistema: un'app aperta dal Finder non ha le variabili del terminale.
+func linguaSistema() string {
+	if l := linguaDaEnv(); l != "" {
+		return l
+	}
+	out, _ := exec.Command("/usr/bin/defaults", "read", "-g", "AppleLocale").Output()
+	return string(out)
 }

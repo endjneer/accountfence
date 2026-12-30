@@ -6,10 +6,10 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -46,7 +46,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		t = q.URL.Query().Get("t")
 	}
 	if q.Host != s.host || subtle.ConstantTimeCompare([]byte(t), []byte(s.token)) != 1 {
-		http.Error(w, "Accesso negato. Riapri AccountFence.", http.StatusForbidden)
+		http.Error(w, tr("Accesso negato. Riapri AccountFence."), http.StatusForbidden)
 		return
 	}
 	switch q.Method + " " + q.URL.Path {
@@ -58,7 +58,22 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		if tema != "chiaro" && tema != "scuro" {
 			tema = ""
 		}
-		fmt.Fprint(w, strings.Replace(pagina, "{{aspetto}}", tema, 1))
+		l := r.Lingua
+		if l == "" {
+			l = q.Header.Get("Accept-Language")
+		}
+		if os.Getenv("ACCOUNTFENCE_LANG") == "" {
+			lingua.Store(daCodice(l))
+		}
+		attuale := "it"
+		if inInglese() {
+			attuale = "en"
+		}
+		scelta := ""
+		if r.Lingua != "" {
+			scelta = daCodice(r.Lingua)
+		}
+		fmt.Fprint(w, strings.NewReplacer("{{aspetto}}", tema, "{{lingua}}", attuale, "{{scelta}}", scelta).Replace(pagina))
 	case "GET /vivo":
 		s.vivo(w, q)
 	case "GET /api/profili":
@@ -95,17 +110,24 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		s.elenco(w)
 	case "POST /api/aspetto":
 		var d struct {
-			Aspetto string `json:"aspetto"`
+			Aspetto *string `json:"aspetto"`
+			Lingua  *string `json:"lingua"`
 		}
 		err := json.NewDecoder(http.MaxBytesReader(w, q.Body, 1<<10)).Decode(&d)
-		if err == nil && d.Aspetto != "" && d.Aspetto != "chiaro" && d.Aspetto != "scuro" {
-			err = errors.New("aspetto non valido")
+		valida := func(v *string, x, y string) bool { return v == nil || *v == "" || *v == x || *v == y }
+		if err == nil && !(valida(d.Aspetto, "chiaro", "scuro") && valida(d.Lingua, "it", "en")) {
+			err = errf("scelta non valida")
 		}
 		if err == nil {
 			s.mu.Lock()
 			var r Registro
 			if r, err = s.a.carica(); err == nil {
-				r.Aspetto = d.Aspetto
+				if d.Aspetto != nil {
+					r.Aspetto = *d.Aspetto
+				}
+				if d.Lingua != nil {
+					r.Lingua = *d.Lingua
+				}
 				err = s.a.salva(r)
 			}
 			s.mu.Unlock()
@@ -241,7 +263,7 @@ func finestra(a Ambiente, apri bool) error {
 	}
 	if !apri || err != nil {
 		s.timer.Stop()
-		fmt.Println("Apri questo indirizzo nel browser:", strings.TrimSpace(url))
+		fmt.Println(tr("Apri questo indirizzo nel browser: %s", url))
 	}
 	go http.Serve(l, s)
 	<-s.fine

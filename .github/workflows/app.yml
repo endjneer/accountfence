@@ -42,8 +42,8 @@ jobs:
           cd app && mkdir m
           GOARCH=arm64 go build -o m/accountfence-arm64 . && GOARCH=amd64 go build -o m/accountfence-amd64 .
           sed 's/VERSIONE/0/' packaging/Info.plist > m/Info.plist
-          cp packaging/icona.icns packaging/installa-mac.sh m/
-          bash m/installa-mac.sh
+          cp packaging/icona.icns packaging/install-mac.sh m/
+          bash m/install-mac.sh
           A="$HOME/Applications/AccountFence.app/Contents/MacOS"
           bash packaging/prova.sh "$HOME/.local/bin/accountfence" "$A/accountfence-vscode"
       - name: Prova su Windows

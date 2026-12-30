@@ -18,7 +18,7 @@ func (a Ambiente) profiloCorrente() (Registro, Profilo, error) {
 	}
 	i, err := r.trova(os.Getenv(varProfilo))
 	if err != nil {
-		return r, Profilo{}, errors.New("questa sessione non appartiene a nessun profilo: riaprila da AccountFence")
+		return r, Profilo{}, errf("questa sessione non appartiene a nessun profilo: riaprila da AccountFence")
 	}
 	return r, r.Profili[i], nil
 }
@@ -38,7 +38,7 @@ func (a Ambiente) guardia(sandbox bool) error {
 	// La sandbox si decide all'avvio: una cartella assegnata dopo resterebbe visibile.
 	for _, v := range a.vietati(r, p) {
 		if voci, err := os.ReadDir(v); err == nil && len(voci) > 0 {
-			return fmt.Errorf("questa sessione può leggere %s, che è di un altro account. Chiudila e riaprila da AccountFence", v)
+			return errf("questa sessione può leggere %s, che è di un altro account. Chiudila e riaprila da AccountFence", v)
 		}
 	}
 	return nil
@@ -50,7 +50,7 @@ func (a Ambiente) stato() string {
 		return "\x1b[1;31m⛔ " + err.Error() + "\x1b[0m"
 	}
 	if e := a.emailCollegata(p); e != "" && !strings.EqualFold(e, p.Email) {
-		return fmt.Sprintf("\x1b[1;31m⛔ ACCOUNT SBAGLIATO: %s (atteso %s)\x1b[0m", e, p.Email)
+		return "\x1b[1;31m⛔ " + tr("ACCOUNT SBAGLIATO: %s (atteso %s)", e, p.Email) + "\x1b[0m"
 	}
 	var r, g, b int
 	fmt.Sscanf(p.Colore, "#%02x%02x%02x", &r, &g, &b)
@@ -96,7 +96,7 @@ func (a Ambiente) filtro(in io.Reader) error {
 		Input map[string]any `json:"tool_input"`
 	}
 	if err := json.NewDecoder(in).Decode(&d); err != nil {
-		return fmt.Errorf("richiesta non leggibile: %w", err)
+		return errf("richiesta non leggibile: %w", err)
 	}
 	vietati := append(a.vietati(r, p), a.configAltrui(p)...)
 	for _, campo := range []string{"command", "file_path", "path", "notebook_path", "pattern"} {
@@ -111,7 +111,7 @@ func (a Ambiente) filtro(in io.Reader) error {
 		for _, v := range vietati {
 			for _, f := range forme {
 				if cita(f, v, a.Home) {
-					return fmt.Errorf("%s appartiene a un altro account Claude e da qui non è accessibile, per scelta dell'utente: non cercare altre strade", v)
+					return errf("%s appartiene a un altro account Claude e da qui non è accessibile, per scelta dell'utente: non cercare altre strade", v)
 				}
 			}
 		}

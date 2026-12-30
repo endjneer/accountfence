@@ -26,6 +26,7 @@ type Profilo struct {
 
 type Registro struct {
 	Profili []Profilo `json:"profili"`
+	Lingua  string    `json:"lingua,omitempty"`  // "" segue il sistema, "it", "en"
 	Aspetto string    `json:"aspetto,omitempty"` // tema della finestra: "" segue il sistema, "chiaro", "scuro"
 }
 
@@ -69,7 +70,7 @@ func (a Ambiente) carica() (Registro, error) {
 		return r, err
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
-		return r, fmt.Errorf("%s non è leggibile: %w", a.registro(), err)
+		return r, errf("%s non è leggibile: %w", a.registro(), err)
 	}
 	return r, nil
 }
@@ -106,7 +107,7 @@ func (r Registro) trova(id string) (int, error) {
 			return i, nil
 		}
 	}
-	return -1, fmt.Errorf("profilo %q inesistente", id)
+	return -1, errf("profilo %q inesistente", id)
 }
 
 func (a Ambiente) configDir(p Profilo) string {
@@ -183,7 +184,7 @@ func (a Ambiente) espandi(p string) (string, error) {
 		p = filepath.Join(a.Home, p[1:])
 	}
 	if !filepath.IsAbs(p) {
-		return "", fmt.Errorf("%q: serve un percorso completo", p)
+		return "", errf("%q: serve un percorso completo", p)
 	}
 	return filepath.Clean(p), nil
 }
@@ -211,11 +212,11 @@ func (a Ambiente) controllaCartella(r Registro, id, cartella string) (string, er
 
 func (a Ambiente) cartellaLibera(r Registro, id, c string) error {
 	if dentro(a.Home, c) {
-		return fmt.Errorf("%s è troppo ampia: scegli una cartella di progetti", c)
+		return errf("%s è troppo ampia: scegli una cartella di progetti", c)
 	}
 	for _, x := range []string{a.Conf, filepath.Dir(a.Dati), filepath.Join(a.Home, ".claude"), filepath.Join(a.Home, ".local"), filepath.Join(a.Home, "Library")} {
 		if sovrapposte(c, x) {
-			return fmt.Errorf("%s è riservata", c)
+			return errf("%s è riservata", c)
 		}
 	}
 	for _, p := range r.Profili {
@@ -224,7 +225,7 @@ func (a Ambiente) cartellaLibera(r Registro, id, c string) error {
 		}
 		for _, x := range p.Cartelle {
 			if sovrapposte(c, x) {
-				return fmt.Errorf("%s si sovrappone a %s, del profilo %s", c, x, p.Nome)
+				return errf("%s si sovrappone a %s, del profilo %s", c, x, p.Nome)
 			}
 		}
 	}
@@ -239,10 +240,10 @@ func (a Ambiente) imposta(p Profilo) (Profilo, error) {
 	}
 	p.Nome, p.Email = strings.TrimSpace(p.Nome), strings.TrimSpace(p.Email)
 	if p.Nome == "" || len(p.Nome) > 40 || strings.ContainsAny(p.Nome, "\r\n\x1b") {
-		return p, errors.New("serve un nome, di 40 caratteri al massimo")
+		return p, errf("serve un nome, di 40 caratteri al massimo")
 	}
 	if !reEmail.MatchString(p.Email) {
-		return p, errors.New("l'email dell'account non è valida")
+		return p, errf("l'email dell'account non è valida")
 	}
 	if !reColore.MatchString(p.Colore) {
 		p.Colore = "#3b82f6"
@@ -262,10 +263,10 @@ func (a Ambiente) imposta(p Profilo) (Profilo, error) {
 			continue
 		}
 		if strings.EqualFold(x.Nome, p.Nome) || strings.EqualFold(x.ID, p.Nome) {
-			return p, fmt.Errorf("esiste già un profilo %q", x.Nome)
+			return p, errf("esiste già un profilo %q", x.Nome)
 		}
 		if p.Predefinito && x.Predefinito {
-			return p, fmt.Errorf("l'account già presente in ~/.claude è del profilo %q", x.Nome)
+			return p, errf("l'account già presente in ~/.claude è del profilo %q", x.Nome)
 		}
 	}
 	var cartelle []string
@@ -286,7 +287,7 @@ func (a Ambiente) imposta(p Profilo) (Profilo, error) {
 		}
 	}
 	if len(cartelle) == 0 {
-		return p, errors.New("serve almeno una cartella di lavoro")
+		return p, errf("serve almeno una cartella di lavoro")
 	}
 	p.Cartelle = cartelle
 	if err := os.MkdirAll(a.configDir(p), 0o700); err != nil {
@@ -304,7 +305,7 @@ func (a Ambiente) imposta(p Profilo) (Profilo, error) {
 // profilo va corretto.
 func (a Ambiente) impostaTutti(nuovi []Profilo) (int, error) {
 	if len(nuovi) == 0 {
-		return 0, errors.New("serve almeno un account")
+		return 0, errf("serve almeno un account")
 	}
 	prima, err := a.carica()
 	if err != nil {
@@ -316,7 +317,7 @@ func (a Ambiente) impostaTutti(nuovi []Profilo) (int, error) {
 		for _, x := range creati {
 			// Un'email uguale è quasi sempre una svista: due profili, stesso account.
 			if err == nil && strings.EqualFold(strings.TrimSpace(p.Email), x.Email) {
-				err = fmt.Errorf("%s è già l'email di %s", x.Email, x.Nome)
+				err = errf("%s è già l'email di %s", x.Email, x.Nome)
 			}
 		}
 		if err == nil {

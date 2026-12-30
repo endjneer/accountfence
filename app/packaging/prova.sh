@@ -6,6 +6,7 @@ set -uo pipefail
 [ -n "${CI:-}" ] || { echo "Solo per GitHub Actions."; exit 1; }
 P="$1"; V="$2"; ko=0
 unset ANTHROPIC_API_KEY
+export ACCOUNTFENCE_LANG=it
 ok() { echo "✓ $1"; }
 no() { echo "✗ $1"; ko=1; }
 contiene() { case "$2" in *"$3"*) ok "$1" ;; *) no "$1: $2" ;; esac; }
@@ -24,6 +25,7 @@ cd "$HOME/Prova Lavoro" || exit 1
 contiene "Claude parte con l'account giusto" "$("$P" apri lavoro -p ciao </dev/null 2>&1)" "Not logged in"
 contiene "VS Code usa il profilo della cartella" "$("$V" "$(command -v claude)" -p ciao </dev/null 2>&1)" "Not logged in"
 contiene "profilo sbagliato fermato" "$("$P" apri casa -p ciao </dev/null 2>&1)" "è del profilo Lavoro"
+contiene "comandi in inglese" "$(ACCOUNTFENCE_LANG=en "$P" open casa -p ciao </dev/null 2>&1)" "belongs to the profile Lavoro"
 contiene "status line" "$(ACCOUNTFENCE_ID=lavoro "$P" stato)" "lavoro@esempio.it"
 echo '{"oauthAccount":{"emailAddress":"altro@esempio.it"}}' > "$dati/lavoro/.claude.json"
 contiene "account sbagliato fermato" "$("$P" apri lavoro -p ciao </dev/null 2>&1)" "collegato a altro@esempio.it"

@@ -39,6 +39,7 @@ func main() {
 		a, err := nuovoAmbiente()
 		n := 1
 		if err == nil {
+			a.scegliLingua()
 			n, err = a.daVSCode(args)
 		}
 		if err != nil {
@@ -56,7 +57,7 @@ func main() {
 	}
 	// Una finestra aperta dall'app si chiuderebbe prima di poter leggere il messaggio.
 	if pausa && (err != nil || n != 0 || args[0] == "login") {
-		fmt.Print("\nPremi Invio per chiudere.")
+		fmt.Print(tr("\nPremi Invio per chiudere."))
 		bufio.NewReader(os.Stdin).ReadString('\n')
 	}
 	os.Exit(n)
@@ -67,13 +68,15 @@ func principale(args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	cmd := ""
+	a.scegliLingua()
+	cmd, scritto := "", ""
 	if len(args) > 0 {
-		cmd, args = args[0], args[1:]
+		scritto, args = args[0], args[1:]
+		cmd = comandoItaliano(scritto)
 	}
 	serve := func() (string, error) {
 		if len(args) == 0 {
-			return "", fmt.Errorf("manca il nome del profilo: accountfence %s PROFILO", cmd)
+			return "", errf("manca il nome del profilo: accountfence %s PROFILO", scritto)
 		}
 		return args[0], nil
 	}
@@ -88,11 +91,11 @@ func principale(args []string) (int, error) {
 			return 1, err
 		}
 		for _, p := range r.Profili {
-			stato := "da collegare"
+			stato := tr("da collegare")
 			if e := a.emailCollegata(p); strings.EqualFold(e, p.Email) {
-				stato = "collegato"
+				stato = tr("collegato")
 			} else if e != "" {
-				stato = "ACCOUNT SBAGLIATO: " + e
+				stato = tr("ACCOUNT SBAGLIATO: %s", e)
 			}
 			fmt.Printf("%s (%s)  %s  [%s]\n", p.Nome, p.ID, p.Email, stato)
 			for _, c := range p.Cartelle {
@@ -103,12 +106,20 @@ func principale(args []string) (int, error) {
 		var p Profilo
 		var c elenco
 		f := flag.NewFlagSet("aggiungi", flag.ContinueOnError)
-		f.StringVar(&p.Nome, "nome", "", "nome del profilo")
-		f.StringVar(&p.Email, "email", "", "email dell'account Claude")
-		f.StringVar(&p.Colore, "colore", "", "colore, come #3b82f6")
-		f.BoolVar(&p.GitHub, "github", false, "login di gh separato")
-		f.BoolVar(&p.Predefinito, "presente", false, "usa l'account già in ~/.claude")
-		f.Var(&c, "cartella", "cartella di lavoro (ripetibile)")
+		for _, n := range []string{"nome", "name"} {
+			f.StringVar(&p.Nome, n, "", tr("nome del profilo"))
+		}
+		f.StringVar(&p.Email, "email", "", tr("email dell'account Claude"))
+		for _, n := range []string{"colore", "color"} {
+			f.StringVar(&p.Colore, n, "", tr("colore, come #3b82f6"))
+		}
+		f.BoolVar(&p.GitHub, "github", false, tr("login di gh separato"))
+		for _, n := range []string{"presente", "current"} {
+			f.BoolVar(&p.Predefinito, n, false, tr("usa l'account già in ~/.claude"))
+		}
+		for _, n := range []string{"cartella", "folder"} {
+			f.Var(&c, n, tr("cartella di lavoro (ripetibile)"))
+		}
 		if err := f.Parse(args); err != nil {
 			return 2, nil
 		}
@@ -117,7 +128,7 @@ func principale(args []string) (int, error) {
 		if err != nil {
 			return 1, err
 		}
-		fmt.Printf("Creato. Adesso: accountfence login %s\n", p.ID)
+		fmt.Print(tr("Creato. Adesso: accountfence login %s\n", p.ID))
 	case "togli":
 		id, err := serve()
 		if err != nil {
@@ -126,7 +137,7 @@ func principale(args []string) (int, error) {
 		if err := a.togli(id); err != nil {
 			return 1, err
 		}
-		fmt.Println("Tolto dall'elenco. I file restano, ma le sue cartelle non sono più nascoste agli altri profili.")
+		fmt.Println(tr("Tolto dall'elenco. I file restano, ma le sue cartelle non sono più nascoste agli altri profili."))
 	case "login":
 		id, err := serve()
 		if err != nil {
@@ -137,7 +148,7 @@ func principale(args []string) (int, error) {
 		indice := -1
 		if len(args) > 1 && args[0] == "--indice" {
 			if _, err := fmt.Sscan(args[1], &indice); err != nil || indice < 0 {
-				return 1, fmt.Errorf("indice non valido: %s", args[1])
+				return 1, errf("indice non valido: %s", args[1])
 			}
 			args = args[2:]
 		}
@@ -158,23 +169,30 @@ func principale(args []string) (int, error) {
 	case "stato":
 		fmt.Println(a.stato())
 	case "vscode":
+		if len(args) == 1 {
+			args[0] = comandoItaliano(args[0])
+		}
 		if len(args) != 1 || args[0] != "collega" && args[0] != "scollega" {
-			return 2, fmt.Errorf("uso: accountfence vscode collega|scollega")
+			return 2, errf("uso: accountfence vscode collega|scollega")
 		}
 		file, err := a.vscode(args[0] == "collega")
 		for _, f := range file {
-			fmt.Println("Modificato", f)
+			fmt.Println(tr("Modificato %s", f))
 		}
 		if err != nil {
 			return 1, err
 		}
-		fmt.Println("Fatto. In VS Code esegui \"Developer: Reload Window\".")
+		fmt.Println(tr("Fatto. In VS Code esegui \"Developer: Reload Window\"."))
 	case "verifica":
 		return a.verifica()
 	case "versione", "--version":
 		fmt.Println(versione)
 	default:
-		fmt.Printf(aiuto, versione)
+		testo := aiuto
+		if inInglese() {
+			testo = aiutoInglese
+		}
+		fmt.Printf(testo, versione)
 		if cmd != "aiuto" && cmd != "--help" && cmd != "-h" {
 			return 2, nil
 		}

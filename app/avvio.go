@@ -67,7 +67,7 @@ func trovaClaude(home string) (string, error) {
 			return b, nil
 		}
 	}
-	return "", errors.New("Claude Code non è installato: vedi https://code.claude.com/docs/en/setup")
+	return "", errf("Claude Code non è installato: vedi https://code.claude.com/docs/en/setup")
 }
 
 func trovaGitBash() string {
@@ -169,14 +169,14 @@ func (a Ambiente) comando(r Registro, p Profilo, argv []string) (*exec.Cmd, erro
 	case "linux":
 		bwrap, err := exec.LookPath("bwrap")
 		if err != nil {
-			return nil, errors.New("manca bubblewrap, che tiene separati gli account: sudo apt install bubblewrap (o il pacchetto della tua distribuzione)")
+			return nil, errf("manca bubblewrap, che tiene separati gli account: sudo apt install bubblewrap (o il pacchetto della tua distribuzione)")
 		}
 		argv = append(append(append([]string{bwrap}, a.argomentiBwrap(r, p)...), "--"), argv...)
 	case "darwin":
 		argv = append([]string{sandboxExec, "-p", a.profiloMac(r, p)}, argv...)
 	case "windows":
 	default:
-		return nil, errors.New("sistema non supportato")
+		return nil, errf("sistema non supportato")
 	}
 	c := exec.Command(argv[0], argv[1:]...)
 	c.Env = a.variabili(p, os.Environ())
@@ -219,7 +219,7 @@ func provaSandbox() error {
 	switch runtime.GOOS {
 	case "darwin":
 		if out, err := exec.Command(sandboxExec, "-p", "(version 1)(allow default)", "/usr/bin/true").CombinedOutput(); err != nil {
-			return fmt.Errorf("la sandbox di macOS non parte: %s", strings.TrimSpace(string(out)))
+			return errf("la sandbox di macOS non parte: %s", strings.TrimSpace(string(out)))
 		}
 		return nil
 	case "windows":
@@ -227,11 +227,11 @@ func provaSandbox() error {
 	}
 	b, err := exec.LookPath("bwrap")
 	if err != nil {
-		return errors.New("manca bubblewrap: sudo apt install bubblewrap")
+		return errf("manca bubblewrap: sudo apt install bubblewrap")
 	}
 	out, err := exec.Command(b, "--dev-bind", "/", "/", "true").CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("bubblewrap non può isolare i programmi su questo sistema (%s). Vedi \"Se la sandbox non parte\" nel README", strings.TrimSpace(string(out)))
+		return errf("bubblewrap non può isolare i programmi su questo sistema (%s). Vedi il README, alla voce sulla sandbox", strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -288,7 +288,7 @@ func (a Ambiente) avvia(id string, indice int, args []string) (int, error) {
 	}
 	if indice >= 0 {
 		if indice >= len(p.Cartelle) {
-			return 1, errors.New("cartella inesistente")
+			return 1, errf("cartella inesistente")
 		}
 		if err := os.Chdir(p.Cartelle[indice]); err != nil {
 			return 1, err
@@ -311,7 +311,7 @@ func (a Ambiente) sessione(r Registro, p Profilo, argv, args []string) (int, err
 	}
 	if !diServizio(args) {
 		if x := r.proprietario(dir); x != nil && x.ID != p.ID {
-			return 1, fmt.Errorf("%s è del profilo %s, non di %s", dir, x.Nome, p.Nome)
+			return 1, errf("%s è del profilo %s, non di %s", dir, x.Nome, p.Nome)
 		} else if x == nil {
 			fmt.Fprintf(os.Stderr, "Nota: %s non è assegnata a nessun profilo, quindi la vedono tutti gli account.\n", dir)
 		}
@@ -343,20 +343,20 @@ func (a Ambiente) login(id string) (int, error) {
 		return 1, err
 	}
 	p := r.Profili[i]
-	fmt.Printf("Login del profilo %s.\nNel browser controlla che l'account aperto su claude.ai sia %s: se è un altro, copia il link\nin una finestra anonima o in un altro profilo del browser.\n\n", p.Nome, p.Email)
+	fmt.Print(tr("Login del profilo %s.\nNel browser controlla che l'account aperto su claude.ai sia %s: se è un altro, copia il link\nin una finestra anonima o in un altro profilo del browser.\n\n", p.Nome, p.Email))
 	if n, err := a.avvia(p.ID, -1, []string{"auth", "login", "--email", p.Email}); err != nil || n != 0 {
 		return n, err
 	}
 	if e := a.emailVera(r, p); !strings.EqualFold(e, p.Email) {
 		return 1, errors.New(messaggioAccount(p, e))
 	}
-	fmt.Printf("\nFatto: %s è collegato a %s.\n", p.Nome, p.Email)
+	fmt.Print(tr("\nFatto: %s è collegato a %s.\n", p.Nome, p.Email))
 	return 0, nil
 }
 
 func messaggioAccount(p Profilo, trovata string) string {
 	if trovata == "" {
-		return fmt.Sprintf("Il profilo %s non è collegato. Fai il login con: accountfence login %s", p.Nome, p.ID)
+		return tr("Il profilo %s non è collegato. Fai il login con: accountfence login %s", p.Nome, p.ID)
 	}
-	return fmt.Sprintf("Il profilo %s è collegato a %s invece che a %s. Rifai il login con: accountfence login %s", p.Nome, trovata, p.Email, p.ID)
+	return tr("Il profilo %s è collegato a %s invece che a %s. Rifai il login con: accountfence login %s", p.Nome, trovata, p.Email, p.ID)
 }

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -15,7 +14,7 @@ func (a Ambiente) verifica() (int, error) {
 		return 1, err
 	}
 	if len(r.Profili) == 0 {
-		return 1, errors.New("non c'è ancora nessun profilo")
+		return 1, errf("non c'è ancora nessun profilo")
 	}
 	if err := provaSandbox(); err != nil {
 		return 1, err
@@ -32,7 +31,7 @@ func (a Ambiente) verifica() (int, error) {
 	for _, p := range r.Profili {
 		fmt.Println(p.Nome)
 		e := a.emailVera(r, p)
-		esito(strings.EqualFold(e, p.Email), "account: "+p.Email, messaggioAccount(p, e))
+		esito(strings.EqualFold(e, p.Email), tr("account: %s", p.Email), messaggioAccount(p, e))
 		if runtime.GOOS == "windows" {
 			continue
 		}
@@ -45,7 +44,7 @@ func (a Ambiente) verifica() (int, error) {
 			return err == nil && len(out) > 0
 		}
 		c, err := a.comando(r, p, []string{"test", "-w", p.Cartelle[0]})
-		esito(err == nil && c.Run() == nil, "lavora in "+p.Cartelle[0], "non riesce a scrivere in "+p.Cartelle[0])
+		esito(err == nil && c.Run() == nil, tr("lavora in %s", p.Cartelle[0]), tr("non riesce a scrivere in %s", p.Cartelle[0]))
 		for _, v := range append(a.vietati(r, p), a.configAltrui(p)...) {
 			i, err := os.Stat(v)
 			if err != nil {
@@ -55,19 +54,19 @@ func (a Ambiente) verifica() (int, error) {
 				c, err := a.comando(r, p, []string{"cat", v})
 				if err == nil {
 					out, _ := c.Output()
-					esito(len(out) == 0, "non vede "+v, "PUÒ LEGGERE "+v)
+					esito(len(out) == 0, tr("non vede %s", v), tr("PUÒ LEGGERE %s", v))
 				}
 				continue
 			}
-			esito(!legge(v), "non vede "+v, "PUÒ LEGGERE "+v)
+			esito(!legge(v), tr("non vede %s", v), tr("PUÒ LEGGERE %s", v))
 		}
 	}
 	if runtime.GOOS == "windows" {
-		fmt.Println("\nSu Windows la separazione dei file si basa su regole e controlli, non su una sandbox: vedi il README.")
+		fmt.Println(tr("\nSu Windows la separazione dei file si basa su regole e controlli, non su una sandbox: vedi il README."))
 	}
 	if ko > 0 {
-		return 1, fmt.Errorf("%d problemi", ko)
+		return 1, errf("%d problemi", ko)
 	}
-	fmt.Println("\nTutto a posto.")
+	fmt.Println(tr("\nTutto a posto."))
 	return 0, nil
 }

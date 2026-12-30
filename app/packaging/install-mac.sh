@@ -1,8 +1,8 @@
 #!/bin/bash
-# Installa AccountFence per l'utente corrente, senza sudo:  bash installa-mac.sh
+# Installa AccountFence per l'utente corrente, senza sudo:  bash install-mac.sh
 set -euo pipefail
 cd "$(dirname "$0")"
-[ "$(uname -s)" = Darwin ] || { echo "Questo pacchetto è per Mac."; exit 1; }
+[ "$(uname -s)" = Darwin ] || { echo "This package is for macOS."; exit 1; }
 case "$(uname -m)" in arm64) arch=arm64 ;; *) arch=amd64 ;; esac
 app="$HOME/Applications/AccountFence.app"
 bin="$app/Contents/MacOS/accountfence"
@@ -16,5 +16,5 @@ chmod 755 "$bin"
 ln -sf accountfence "$app/Contents/MacOS/accountfence-vscode"
 codesign --force --sign - "$app"
 ln -sf "$bin" "$HOME/.local/bin/accountfence"
-echo "Fatto. Apri AccountFence da Applicazioni (quella della tua home) o da Spotlight."
-echo "Nel terminale: ~/.local/bin/accountfence"
+echo "Done. Open AccountFence from Spotlight or from the Applications folder in your home."
+echo "In the terminal: ~/.local/bin/accountfence"

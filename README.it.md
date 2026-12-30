@@ -11,6 +11,11 @@ procedura guidata ti fa dare un nickname a ogni account e lo collega.
 
 > Progetto indipendente, non affiliato ad Anthropic né approvato da Anthropic. "Claude" è un marchio di Anthropic.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
+  <img src="docs/window-light.png" alt="La finestra di AccountFence con un account personale e uno di lavoro" width="760">
+</picture>
+
 ## Perché serve
 
 - **`/login` usa l'account già aperto nel browser.** Se è quello sbagliato, Claude Code si collega
@@ -39,9 +44,9 @@ Serve [Claude Code](https://code.claude.com/docs/en/setup) già installato. Crea
 (vedi [Sviluppo](#sviluppo)), poi:
 
 - **Ubuntu, Debian, WSL:** `sudo apt install ./accountfence_VERSIONE_amd64.deb`
-- **Altre distribuzioni:** installa `bubblewrap`, estrai il `.tar.gz` e lancia `./installa.sh`
+- **Altre distribuzioni:** installa `bubblewrap`, estrai il `.tar.gz` e lancia `./install.sh`
 - **Windows:** `AccountFence-VERSIONE-Setup.exe`. Non è firmato, quindi SmartScreen mostra un avviso.
-- **Mac:** estrai `accountfence-VERSIONE-mac.tar.gz` e nel Terminale lancia `bash installa-mac.sh` dalla
+- **Mac:** estrai `accountfence-VERSIONE-mac.tar.gz` e nel Terminale lancia `bash install-mac.sh` dalla
   cartella estratta. L'app finisce in `~/Applications`. Non ha la firma a pagamento di Apple: lo script
   la firma solo per il tuo Mac, quindi non va copiata su altri Mac.
 
@@ -58,7 +63,7 @@ Serve [Claude Code](https://code.claude.com/docs/en/setup) già installato. Crea
 3. **Apri Claude** accanto alla cartella. Due account possono lavorare insieme.
 
 Per altri account premi **Aggiungi account**. Nickname, colore e cartelle si cambiano con **Modifica**.
-In alto scegli l'aspetto: automatico (segue il sistema), chiaro o scuro.
+In alto scegli la lingua (italiano o inglese) e l'aspetto: automatico, chiaro o scuro.
 
 ## VS Code
 
@@ -82,7 +87,8 @@ L'app cambia una sola riga di `settings.json`; l'originale resta accanto, come `
 
 ## Da terminale
 
-`accountfence aiuto` elenca i comandi. `accountfence verifica` prova la separazione.
+`accountfence aiuto` elenca i comandi. Ogni comando ha anche il nome inglese
+(`list`, `add`, `open`, `remove`, `check`). `accountfence verifica` prova la separazione.
 
 ## Da sapere
 

@@ -47,3 +47,14 @@ func apriPagina(url string) error {
 	}
 	return exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", url).Start()
 }
+
+func linguaSistema() string {
+	if l := linguaDaEnv(); l != "" {
+		return l
+	}
+	id, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetUserDefaultUILanguage").Call()
+	if id&0x3ff == 0x10 { // LANG_ITALIAN
+		return "it"
+	}
+	return "en"
+}

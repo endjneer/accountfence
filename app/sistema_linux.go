@@ -3,7 +3,6 @@
 package main
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -56,7 +55,7 @@ func apriTerminale(args ...string) error {
 			return lancia(append(append([]string{b}, t[1:]...), cmd...)...)
 		}
 	}
-	return errors.New("non trovo un terminale. Apri il tuo e scrivi: accountfence " + strings.Join(args, " "))
+	return errf("non trovo un terminale. Apri il tuo e scrivi: accountfence %s", strings.Join(args, " "))
 }
 
 func apriPagina(url string) error {
@@ -70,3 +69,5 @@ func apriPagina(url string) error {
 	}
 	return lancia("xdg-open", url)
 }
+
+func linguaSistema() string { return linguaDaEnv() }
