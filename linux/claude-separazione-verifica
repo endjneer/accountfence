@@ -1,0 +1,83 @@
+#!/bin/bash
+# Verifica la separazione per l'utente corrente.
+# Lanciala da ciascun utente Linux dopo l'installazione e dopo "wsl --shutdown".
+
+ok=0; ko=0
+pass() { echo "  ✓ $*"; ok=$((ok + 1)); }
+fail() { echo "  ✗ $*"; ko=$((ko + 1)); }
+
+user="$(id -un)"
+role="$(awk -v u="$user" '$1 == u { print $3 }' /etc/claude-accounts 2>/dev/null)"
+echo "Utente: $user (${role:-non configurato})"
+
+if /usr/local/bin/claude-account-check check 2>/dev/null; then
+  pass "account Claude: $(/usr/local/bin/claude-account-check expected)"
+else
+  found="$(/usr/local/bin/claude-account-check status | sed 's/\x1b\[[0-9;]*m//g; s/^⛔ //')"
+  fail "$found → claude auth logout && claude auth login --email $(/usr/local/bin/claude-account-check expected)"
+fi
+
+if [ -x "$HOME/.local/bin/claude" ]; then
+  pass "Claude Code $("$HOME/.local/bin/claude" --version 2>/dev/null | cut -d' ' -f1)"
+else
+  fail "Claude Code non installato in ~/.local/bin"
+fi
+
+if [ -f /etc/claude-code/managed-settings.json ]; then
+  pass "hook di controllo account installati"
+else
+  fail "manca /etc/claude-code/managed-settings.json"
+fi
+
+# L'isolato non deve leggere la home del principale. Il principale può leggere quella
+# dell'isolato (accesso da Windows) ma scrivere solo nella cartella di scambio.
+while read -r other _ other_role; do
+  [ -z "$other" ] || [ "$other" = "$user" ] && continue
+  home="$(getent passwd "$other" | cut -d: -f6)"
+  if [ "$role" = principale ] && [ "$other_role" = isolato ]; then
+    if [ -w "$home" ]; then
+      fail "posso scrivere direttamente in $home"
+    elif ls "$home" >/dev/null 2>&1; then
+      pass "$home leggibile, non scrivibile (accesso da Windows)"
+      writable="$(find "$home" -mindepth 1 -maxdepth 1 -type d -writable -printf '%f ' 2>/dev/null)"
+      if [ -n "$writable" ]; then pass "cartelle scrivibili per lo scambio: $writable"; fi
+    else
+      echo "  · $home non leggibile: accesso da Windows non attivo"
+    fi
+  elif ls "$home" >/dev/null 2>&1; then
+    fail "riesco a leggere $home"
+  else
+    pass "$home non leggibile"
+  fi
+done < /etc/claude-accounts
+
+if [ "$role" = isolato ]; then
+  if ls /mnt/c >/dev/null 2>&1; then
+    fail "/mnt/c leggibile: serve 'wsl --shutdown' dopo l'installazione"
+  else
+    pass "/mnt/c non leggibile"
+  fi
+  if [ -x /mnt/c/Windows/System32/wsl.exe ]; then
+    fail "wsl.exe eseguibile: l'utente potrebbe uscire dall'isolamento"
+  else
+    pass "wsl.exe e cmd.exe non eseguibili"
+  fi
+  if [ -r /mnt/c/Windows/win.ini ]; then
+    fail "i file di C: sono leggibili"
+  else
+    pass "file di C: non leggibili"
+  fi
+  case "$(LC_ALL=C stat "/mnt/c/Program Files/ClaudeCode" 2>&1)" in
+    *"No such file"*) pass "nessun avviso di Claude sulle impostazioni gestite di Windows" ;;
+    *"Permission denied"*) fail "Claude segnalerà l'errore su managed-settings: serve fmask/dmask in /etc/wsl.conf e 'wsl --shutdown'" ;;
+    *) echo "  · C:\\Program Files\\ClaudeCode esiste: impostazioni gestite di Windows presenti" ;;
+  esac
+  for venv in "$HOME"/*/.venv; do
+    [ -d "$venv" ] || continue
+    if "$venv/bin/python" -c 'import sys' 2>/dev/null; then pass "venv ok: ${venv#"$HOME"/}"; else fail "venv rotto: ${venv#"$HOME"/}"; fi
+  done
+fi
+
+echo
+echo "Risultato: $ok ok, $ko problemi"
+[ "$ko" -eq 0 ]

@@ -1,0 +1,134 @@
+# AccountFence
+
+[English](README.md) · **Italiano**
+
+Usa più account Claude Code sullo stesso computer senza mescolarli. Per esempio uno di lavoro e uno
+personale: ognuno ha il suo login, la sua cronologia, le sue impostazioni e le sue cartelle, e il Claude
+di un account non vede i file dell'altro. Tu apri tutto come sempre: il limite vale solo per Claude.
+
+Funziona su **Mac, Linux, WSL e Windows**, nel terminale e con l'estensione di Claude per VS Code. Una
+procedura guidata ti fa dare un nickname a ogni account e lo collega.
+
+> Progetto indipendente, non affiliato ad Anthropic né approvato da Anthropic. "Claude" è un marchio di Anthropic.
+
+## Perché serve
+
+- **`/login` usa l'account già aperto nel browser.** Se è quello sbagliato, Claude Code si collega
+  all'account sbagliato senza avvisare.
+- **Una sessione remota appartiene all'account, non alla cartella.** Un progetto personale può comparire
+  tra le sessioni dell'account di lavoro.
+- **Con una sola `~/.claude` tutto si mescola:** cronologia, memoria, plugin.
+
+## Cosa separa
+
+| | Ubuntu, Linux, WSL, Mac | Windows |
+|---|---|---|
+| Login, cronologia, memoria, plugin, impostazioni | sì | sì |
+| Account sbagliato: Claude non parte e i messaggi sono bloccati | sì | sì |
+| File degli altri profili | **sandbox**: per Claude e per ogni comando che lancia non esistono | regole e controlli: vedi sotto |
+| Login GitHub (`gh`) | a scelta, per profilo | a scelta, per profilo |
+
+**Su Windows la protezione dei file è più debole.** Claude Code non ha una sandbox per Windows. L'app
+vieta a Claude di leggere e modificare i file altrui e ferma i comandi che ne nominano il percorso,
+ma un programma o uno script che li raggiunge in altro modo non viene fermato. Per una separazione
+vera usa WSL2 e installa lì il pacchetto `.deb`: la finestra si apre comunque nel browser di Windows.
+
+## Installazione
+
+Serve [Claude Code](https://code.claude.com/docs/en/setup) già installato. Crea i pacchetti con `app/build.sh`
+(vedi [Sviluppo](#sviluppo)), poi:
+
+- **Ubuntu, Debian, WSL:** `sudo apt install ./accountfence_VERSIONE_amd64.deb`
+- **Altre distribuzioni:** installa `bubblewrap`, estrai il `.tar.gz` e lancia `./installa.sh`
+- **Windows:** `AccountFence-VERSIONE-Setup.exe`. Non è firmato, quindi SmartScreen mostra un avviso.
+- **Mac:** estrai `accountfence-VERSIONE-mac.tar.gz` e nel Terminale lancia `bash installa-mac.sh` dalla
+  cartella estratta. L'app finisce in `~/Applications`. Non ha la firma a pagamento di Apple: lo script
+  la firma solo per il tuo Mac, quindi non va copiata su altri Mac.
+
+## Uso
+
+1. Apri **AccountFence** dal menu. In WSL scrivi `accountfence` nel terminale.
+2. La prima volta parte una procedura guidata:
+   - **Nomi:** un nickname e un colore per ogni account, per esempio "Lavoro" e "Personale". Quanti ne vuoi.
+     Se sul computer c'è già un account collegato lo riconosce e ne tiene la cronologia.
+   - **Email e cartelle:** l'email di ogni account e dove tieni i suoi progetti. Se non cambi nulla usa
+     `~/Claude/NICKNAME`.
+   - **Login:** un account alla volta. Se nel browser era aperto quello sbagliato, te lo dice.
+   - **Fine:** se usi VS Code puoi collegarlo subito.
+3. **Apri Claude** accanto alla cartella. Due account possono lavorare insieme.
+
+Per altri account premi **Aggiungi account**. Nickname, colore e cartelle si cambiano con **Modifica**.
+In alto scegli l'aspetto: automatico (segue il sistema), chiaro o scuro.
+
+## VS Code
+
+Premi **Collega VS Code** (o `accountfence vscode collega`), poi in VS Code esegui
+"Developer: Reload Window". Da quel momento l'estensione di Claude usa il profilo della cartella
+aperta, con la stessa protezione del terminale. In WSL fallo dall'app installata in WSL, dopo aver
+aperto almeno una volta una cartella di WSL in VS Code.
+
+- **Cartella non assegnata, o account da collegare:** Claude non risponde e mostra il motivo. Il login
+  si fa dall'app, non dal pannello di VS Code.
+- **Conversazioni passate:** vedi quelle del profilo. Se prima usavi quella cartella senza profili,
+  l'elenco continua a mostrare le vecchie conversazioni di `~/.claude`.
+- **Una finestra per cartella.** Se apri più cartelle insieme, conta quella in cui parte Claude.
+- **Cosa perdi:** Claude non può leggere i terminali e le schede aperte di VS Code. È un limite
+  dell'estensione quando la si avvia da un altro programma.
+- **"Use Terminal"** nelle impostazioni dell'estensione non passa dall'app: lascialo spento.
+- **Prima di disinstallare su Linux o Mac** scollega VS Code, altrimenti l'estensione non trova più il
+  programma. Su Windows lo fa la disinstallazione.
+
+L'app cambia una sola riga di `settings.json`; l'originale resta accanto, come `.bak-accountfence`.
+
+## Da terminale
+
+`accountfence aiuto` elenca i comandi. `accountfence verifica` prova la separazione.
+
+## Da sapere
+
+- **Avvia Claude dall'app** o con `accountfence apri NOME`. Il comando `claude` da solo e l'app
+  desktop di Claude non passano dai profili e vedono tutto. VS Code sì, dopo averlo collegato.
+- **Le cartelle non assegnate sono visibili a tutti i profili**, compresi `/tmp` e, in WSL, il disco `C:`.
+- **Chiavi SSH e configurazione di git** sono in comune. `gh` è separato solo se lo scegli.
+- **Assegni una cartella mentre Claude è aperto?** Su Linux le sessioni degli altri profili che la
+  vedono vengono bloccate finché non le riapri.
+- **Togliere un profilo** non cancella nulla, ma le sue cartelle non sono più nascoste agli altri.
+- Su Linux `sudo` non funziona dentro Claude: lancia quei comandi dal tuo terminale.
+- **Hai già la separazione con due utenti WSL di questo repo?** Sono due sistemi alternativi: la sua
+  guardia accetta un solo account per utente Linux e bloccherebbe gli altri profili.
+- **Mac:** dentro Claude non funzionano gli strumenti che creano una loro sandbox (`/sandbox`, Homebrew da
+  sorgente, `xcodebuild`, `swift build` senza `--disable-sandbox`) e forse `sudo`: lanciali dal terminale.
+  I login di tutti i profili stanno nello stesso Portachiavi, protetto da macOS ma non dalla sandbox.
+- **Mac con i due utenti di [`macos/`](macos/README.md)?** Vale lo stesso: scegli uno dei due sistemi.
+- Protegge dagli errori, non da un programma che voglia aggirarla apposta.
+
+## Se la sandbox non parte
+
+Ubuntu 23.10 e successivi bloccano le sandbox dei programmi non autorizzati. Il `.deb` installa
+l'autorizzazione (`/etc/apparmor.d/accountfence`); l'archivio `.tar.gz` no, quindi su Ubuntu usa il
+`.deb`. Senza sandbox l'app non avvia Claude.
+
+## Dove stanno i dati
+
+| | Linux e Mac | Windows |
+|---|---|---|
+| Elenco dei profili | `~/.config/accountfence` | `%LOCALAPPDATA%\AccountFence\conf` |
+| Login e cronologia | `~/.local/share/accountfence/profili` | `%LOCALAPPDATA%\AccountFence\profili` |
+
+La disinstallazione non li cancella.
+
+Nulla viene inviato altrove: la finestra è una pagina servita solo su `127.0.0.1`, protetta da un codice
+casuale; chiusa la pagina, il programma termina.
+
+## Sviluppo
+
+`app/build.sh VERSIONE` esegue i test e crea i pacchetti in `app/dist/` (servono `go`, `dpkg-deb`,
+`makensis`). Le prove in `.github/workflows/app.yml` girano su Mac, Windows e Ubuntu veri, con Claude Code
+ma senza login.
+
+Due alternative più vecchie usano utenti di sistema separati al posto dell'app. Non vanno usate insieme:
+[due utenti Linux su WSL](docs/due-utenti-wsl.md), [due utenti Mac](macos/README.md).
+
+## Licenza
+
+[MIT](LICENSE)

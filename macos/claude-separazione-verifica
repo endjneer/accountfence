@@ -1,0 +1,66 @@
+#!/bin/bash
+# Verifica la separazione su macOS per l'utente corrente. Va lanciata da un terminale normale, non
+# da dentro Claude, e da ciascuno dei due utenti.
+
+ok=0; ko=0
+pass() { echo "  ✓ $*"; ok=$((ok + 1)); }
+fail() { echo "  ✗ $*"; ko=$((ko + 1)); }
+isolato=/usr/local/bin/claude-isolato
+
+user="$(id -un)"
+role="$(awk -v u="$user" '$1 == u { print $3 }' /etc/claude-accounts 2>/dev/null)"
+echo "Utente: $user (${role:-non configurato})"
+[ -n "$role" ] || { echo "Utente assente da /etc/claude-accounts."; exit 1; }
+[ -z "${CLAUDE_ISOLATO:-}" ] || { echo "Lanciala da un terminale normale, non da dentro Claude."; exit 1; }
+
+expected="$(/usr/local/bin/claude-account-check expected)"
+if /usr/local/bin/claude-account-check check 2>/dev/null; then
+  pass "account Claude: $expected"
+else
+  fail "account sbagliato o assente → claude auth login --email $expected"
+fi
+
+if [ -f "/Library/Application Support/ClaudeCode/managed-settings.d/50-claude-separazione.json" ]; then
+  pass "hook di controllo installati"
+else
+  fail "mancano gli hook in managed-settings.d"
+fi
+if grep -q '>>> claude-separazione-account >>>' "$HOME/.zshrc" 2>/dev/null; then
+  pass "funzione claude() in ~/.zshrc"
+else
+  fail "manca la funzione claude() in ~/.zshrc"
+fi
+
+# Senza questo controllo una sandbox che non parte sembrerebbe un accesso negato.
+if "$isolato" /bin/ls "$HOME" >/dev/null 2>&1; then
+  pass "Claude legge la propria home"
+else
+  fail "claude-isolato non funziona: prova '$isolato /bin/ls ~'"
+fi
+
+while read -r other _ _ home; do
+  [ -z "$other" ] || [ "$other" = "$user" ] && continue
+  if "$isolato" /bin/ls "$home" >/dev/null 2>&1; then
+    fail "Claude può leggere $home"
+  else
+    pass "Claude non può leggere $home"
+  fi
+  if [ "$role" = principale ]; then
+    probe="$home/.prova-separazione-$$"
+    if ls "$home" >/dev/null 2>&1 && ( : > "$probe" ) 2>/dev/null; then
+      pass "tu puoi leggere e scrivere in $home"
+      if "$isolato" /bin/cat "$probe" >/dev/null 2>&1; then fail "Claude legge i file di $home"; fi
+      if "$isolato" /usr/bin/touch "$probe" 2>/dev/null; then fail "Claude scrive in $home"; fi
+      rm -f "$probe"
+      if [ -d "$home/Documents" ] && ! ls "$home/Documents" >/dev/null 2>&1; then
+        echo "  · $home/Documents è protetta da macOS: dai l'Accesso completo al disco all'app che usi"
+      fi
+    else
+      fail "tu non puoi leggere e scrivere in $home: rilancia install.sh"
+    fi
+  fi
+done < /etc/claude-accounts
+
+echo
+echo "Risultato: $ok ok, $ko problemi"
+[ "$ko" -eq 0 ]

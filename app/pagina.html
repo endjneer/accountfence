@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="it" data-aspetto="{{aspetto}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AccountFence</title>
+<style>
+  /* Stile di macOS 27: barra unica traslucida, gruppi arrotondati con righe, pulsanti a capsula.
+     I colori scuri compaiono due volte: per il tema del sistema e per quello scelto a mano. */
+  :root {
+    color-scheme:light;
+    --sfondo:#f2f2f7; --barra:rgba(250,250,252,.78); --gruppo:#fff; --foglio:rgba(250,250,252,.94);
+    --testo:#1d1d1f; --tenue:#626267; --riga:rgba(60,60,67,.14); --bordo:rgba(0,0,0,.07);
+    --tasto:rgba(118,118,128,.13); --tasto-su:rgba(118,118,128,.22); --campo:rgba(118,118,128,.09); --scelto:#fff;
+    --azione:#0071e3; --azione-su:#0066cc; --spento:#d1d1d6; --male:#c5221b; --bene:#187a36; --fondo-male:rgba(255,56,60,.1); --fondo-bene:rgba(52,199,89,.15);
+    --ombra:0 1px 2px rgba(0,0,0,.04), 0 6px 20px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-aspetto=chiaro]) { color-scheme:dark;
+    --sfondo:#161618; --barra:rgba(36,36,38,.75); --gruppo:#242426; --foglio:rgba(44,44,46,.94);
+    --testo:#f5f5f7; --tenue:#a1a1a8; --riga:rgba(255,255,255,.1); --bordo:rgba(255,255,255,.08);
+    --tasto:rgba(255,255,255,.1); --tasto-su:rgba(255,255,255,.17); --campo:rgba(255,255,255,.07); --scelto:#636366;
+    --azione:#0a78e8; --azione-su:#0070dc; --spento:#55555a; --male:#ff8078; --bene:#4cd471; --fondo-male:rgba(255,66,69,.17); --fondo-bene:rgba(48,209,88,.16);
+    --ombra:none; } }
+  :root[data-aspetto=scuro] { color-scheme:dark;
+    --sfondo:#161618; --barra:rgba(36,36,38,.75); --gruppo:#242426; --foglio:rgba(44,44,46,.94);
+    --testo:#f5f5f7; --tenue:#a1a1a8; --riga:rgba(255,255,255,.1); --bordo:rgba(255,255,255,.08);
+    --tasto:rgba(255,255,255,.1); --tasto-su:rgba(255,255,255,.17); --campo:rgba(255,255,255,.07); --scelto:#636366;
+    --azione:#0a78e8; --azione-su:#0070dc; --spento:#55555a; --male:#ff8078; --bene:#4cd471; --fondo-male:rgba(255,66,69,.17); --fondo-bene:rgba(48,209,88,.16);
+    --ombra:none; }
+  * { box-sizing:border-box; }
+  html { background:var(--sfondo); scroll-padding-top:72px; }
+  body { margin:0; color:var(--testo); font:14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI Variable", "Segoe UI", Ubuntu, sans-serif; -webkit-font-smoothing:antialiased; }
+  header { position:sticky; top:0; z-index:1; background:var(--barra); -webkit-backdrop-filter:blur(24px) saturate(180%); backdrop-filter:blur(24px) saturate(180%); border-bottom:1px solid var(--riga); }
+  .barra { max-width:720px; min-height:56px; margin:0 auto; padding:10px 20px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  main { max-width:720px; margin:0 auto; padding:24px 20px 56px; }
+  h1 { font-size:1.08rem; font-weight:700; letter-spacing:-.01em; margin:0 auto 0 0; }
+  h2 { font-size:1rem; font-weight:600; letter-spacing:-.005em; margin:0; overflow-wrap:anywhere; }
+  .guida > form > h2 { font-size:1.45rem; font-weight:700; letter-spacing:-.02em; }
+  p { margin:0; }
+  .tenue { color:var(--tenue); font-size:.93rem; overflow-wrap:anywhere; }
+  #nota { padding:0 16px; font-size:.86rem; }
+  .carta { background:var(--gruppo); border:1px solid var(--bordo); border-radius:18px; box-shadow:var(--ombra); padding:16px; margin-bottom:16px; }
+  .guida .carta { padding:24px; border-radius:22px; }
+  .testa { display:flex; gap:12px; align-items:center; }
+  .testa > div { flex:1; min-width:0; }
+  .icona { width:38px; height:38px; border-radius:10px; flex:none; display:grid; place-items:center; font-size:1.15rem; font-weight:600; box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12), inset 0 1px 0 rgba(255,255,255,.3); }
+  .stato { font-size:.86rem; font-weight:600; }
+  .bene { color:var(--bene); } .male { color:var(--male); }
+  .pillola { padding:3px 10px; border-radius:99px; background:var(--tasto); max-width:50%; overflow-wrap:anywhere; }
+  .pillola.bene { background:var(--fondo-bene); } .pillola.male { background:var(--fondo-male); }
+  ul { list-style:none; margin:12px 0 0 50px; padding:0; }
+  li { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:9px 0; border-top:1px solid var(--riga); }
+  li span { overflow-wrap:anywhere; min-width:0; }
+  button { font:inherit; font-weight:500; min-height:30px; padding:4px 14px; border-radius:99px; border:0; background:var(--tasto); color:var(--testo); cursor:pointer; flex:none; transition:background .15s; }
+  button:hover { background:var(--tasto-su); }
+  button:active { opacity:.8; }
+  button.primo { background:var(--azione); color:#fff; }
+  button.primo:hover { background:var(--azione-su); }
+  button.rosso { color:var(--male); background:var(--fondo-male); }
+  button:disabled { opacity:.4; cursor:default; }
+  :focus-visible { outline:3px solid color-mix(in srgb, var(--azione) 60%, transparent); outline-offset:2px; }
+  .azioni { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .carta > .testa + ul + .azioni { margin:0 0 0 50px; padding-top:12px; border-top:1px solid var(--riga); }
+  .avviso { background:var(--fondo-male); box-shadow:none; }
+  .aspetto { display:flex; margin:0; padding:2px; border:0; border-radius:99px; background:var(--tasto); }
+  .aspetto label { margin:0; display:grid; place-items:center; width:34px; height:26px; border-radius:99px; color:var(--tenue); cursor:pointer; }
+  .aspetto label:has(:checked) { background:var(--scelto); color:var(--testo); box-shadow:0 1px 3px rgba(0,0,0,.16); }
+  .aspetto label:has(:focus-visible) { outline:3px solid color-mix(in srgb, var(--azione) 60%, transparent); }
+  .aspetto input { position:absolute; opacity:0; pointer-events:none; }
+  .aspetto svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; }
+  dialog { background:var(--foglio); -webkit-backdrop-filter:blur(30px) saturate(180%); backdrop-filter:blur(30px) saturate(180%); color:var(--testo); border:1px solid var(--bordo); border-radius:24px; box-shadow:0 20px 60px rgba(0,0,0,.3); padding:24px; width:min(480px, calc(100vw - 24px)); }
+  dialog::backdrop { background:rgba(0,0,0,.3); }
+  dialog h2 { font-size:1.15rem; font-weight:700; }
+  label + .tenue { margin-top:6px; }
+  dialog h2 + p { margin-top:8px; }
+  dialog .azioni { justify-content:flex-end; margin-top:22px; }
+  #conferma { width:min(360px, calc(100vw - 24px)); }
+  label { display:block; margin-top:14px; font-weight:500; }
+  label.riga { display:flex; flex-direction:row-reverse; justify-content:space-between; gap:12px; align-items:center; font-weight:400; }
+  input[type=text], input[type=email], textarea { display:block; width:100%; font:inherit; font-weight:400; padding:8px 12px; margin-top:6px; border:1px solid transparent; border-radius:10px; background:var(--campo); color:var(--testo); }
+  textarea { resize:vertical; }
+  input:is([type=text], [type=email]):focus-visible, textarea:focus-visible { outline-offset:0; }
+  input[readonly] { color:var(--tenue); }
+  ::placeholder { color:var(--tenue); opacity:.75; }
+  input[type=color] { appearance:none; display:block; margin-top:6px; width:38px; height:38px; padding:0; border:0; border-radius:10px; background:none; cursor:pointer; overflow:hidden; flex:none; }
+  input[type=color]::-webkit-color-swatch-wrapper { padding:0; }
+  input[type=color]::-webkit-color-swatch, input[type=color]::-moz-color-swatch { border:0; border-radius:10px; }
+  input[type=checkbox] { appearance:none; flex:none; width:40px; height:24px; margin:0; border-radius:99px; background:var(--spento); position:relative; cursor:pointer; transition:background .2s; }
+  input[type=checkbox]::before { content:""; position:absolute; inset:2px auto 2px 2px; width:24px; border-radius:99px; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transition:transform .2s; }
+  input[type=checkbox]:checked { background:var(--azione); }
+  input[type=checkbox]:checked::before { transform:translateX(12px); }
+  .passi { display:flex; gap:8px; list-style:none; margin:0 0 18px; padding:0; }
+  .passi li { flex:1; border:0; padding:0 2px; font-size:.86rem; color:var(--tenue); display:block; }
+  .passi li::before { content:""; display:block; height:5px; border-radius:99px; background:var(--tasto-su); margin-bottom:6px; }
+  .passi li.fatto::before { background:var(--bene); }
+  .passi li[aria-current] { color:var(--testo); font-weight:600; }
+  .passi li[aria-current]::before { background:var(--azione); }
+  .riga-nome { display:flex; gap:10px; align-items:center; margin-top:14px; }
+  .riga-nome input { margin:0; }
+  .riga-nome + .tenue { margin:4px 0 0 48px; }
+  .idee { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:18px; }
+  .fondo { display:flex; justify-content:space-between; gap:8px; margin-top:24px; }
+  .fondo button { min-height:34px; padding:6px 20px; }
+  .guida h2 + .tenue { margin-top:4px; }
+  .guida .male { margin-top:12px; } .guida .stato, .guida .pillola { margin-top:0; }
+  .voce { border-top:1px solid var(--riga); margin-top:20px; padding-top:18px; }
+  @media (max-width:480px) { ul, .carta > .testa + ul + .azioni { margin-left:0; } .testa { flex-wrap:wrap; } .pillola { max-width:none; } .guida .carta { padding:18px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+  @media (prefers-reduced-transparency: reduce) { header { background:var(--gruppo); } dialog { background:var(--gruppo); } }
+  @media (prefers-contrast: more) { :root { --bordo:currentColor; --riga:var(--tenue); } input, textarea, button { box-shadow:0 0 0 1px var(--tenue); } }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header><div class="barra">
+  <h1>AccountFence</h1>
+  <fieldset class="aspetto" id="aspetto" aria-label="Aspetto">
+    <label title="Automatico: come il sistema"><input type="radio" name="aspetto" value="" aria-label="Automatico"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></label>
+    <label title="Chiaro"><input type="radio" name="aspetto" value="chiaro" aria-label="Chiaro"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.2v1.3M8 13.5v1.3M1.2 8h1.3M13.5 8h1.3M3.200 3.200l.9.9M11.900 11.900l.9.9M3.200 12.800l.9-.9M11.900 4.100l.9-.9"/></svg></label>
+    <label title="Scuro"><input type="radio" name="aspetto" value="scuro" aria-label="Scuro"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.7A5.9 5.9 0 0 1 6.3 2.5a5.9 5.9 0 1 0 7.200 7.200z" stroke-linejoin="round"/></svg></label>
+  </fieldset>
+  <button class="primo" id="nuovo">Aggiungi account</button>
+</div></header>
+<main>
+  <div class="carta avviso" id="avviso" role="alert" hidden></div>
+  <div id="guida" class="guida" hidden></div>
+  <div id="pagina">
+  <div id="elenco" aria-live="polite"></div>
+  <section class="carta" id="vscode" hidden>
+    <h2>VS Code</h2>
+    <p class="stato" id="stato-vscode"></p>
+    <p class="tenue">L'estensione di Claude userà il profilo della cartella aperta. Dopo il cambio ricarica la finestra di VS Code.</p>
+    <div class="azioni"><button id="collega"></button></div>
+  </section>
+  <p class="tenue" id="nota"></p>
+  </div>
+</main>
+
+<dialog id="scheda" aria-labelledby="titolo">
+  <form id="modulo">
+    <h2 id="titolo"></h2>
+    <label>Nickname <input type="text" name="nome" maxlength="40" required placeholder="Lavoro"></label>
+    <label>Email dell'account Claude <input type="email" name="email" required></label>
+    <label>Cartelle di lavoro, una per riga
+      <textarea name="cartelle" rows="3" required aria-describedby="aiuto-cartelle"></textarea></label>
+    <p class="tenue" id="aiuto-cartelle">Gli altri profili non le vedranno. Se non esistono vengono create.</p>
+    <label>Colore <input type="color" name="colore"></label>
+    <label class="riga"><input type="checkbox" name="github">
+      <span>Login GitHub (<code>gh</code>) separato</span></label>
+    <p class="male" id="errore" role="alert"></p>
+    <div class="azioni"><button type="button" id="annulla">Annulla</button><button class="primo" type="submit">Salva</button></div>
+  </form>
+</dialog>
+
+<dialog id="conferma" aria-labelledby="titolo-conferma">
+  <h2 id="titolo-conferma"></h2>
+  <p>Progetti, cronologia e login restano sul computer. Le sue cartelle però non saranno più nascoste agli altri profili.</p>
+  <div class="azioni"><button id="tieni">Annulla</button><button class="rosso" id="togli">Togli dall'elenco</button></div>
+</dialog>
+
+<script>
+const codice = new URLSearchParams(location.search).get("t");
+const $ = id => document.getElementById(id);
+const colori = ["#3b82f6", "#ea580c", "#16a34a", "#a855f7", "#db2777", "#0891b2"];
+let dati = { profili: [] }, inModifica = null, guida = null, daTogliere = null;
+
+async function chiama(via, corpo) {
+  let r;
+  try {
+    r = await fetch("/api/" + via, { method: corpo ? "POST" : "GET", headers: { "X-Codice": codice }, body: corpo && JSON.stringify(corpo) });
+  } catch { throw new Error("Il programma è stato chiuso. Riapri AccountFence."); }
+  const d = await r.json().catch(() => ({ errore: "Risposta non valida. Riapri AccountFence." }));
+  if (!r.ok) throw Object.assign(new Error(d.errore), { indice: d.indice });
+  return d;
+}
+function el(tag, props, ...figli) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...figli);
+  return e;
+}
+function avvisa(testo) { $("avviso").textContent = testo; $("avviso").hidden = !testo; }
+async function fai(via, corpo) {
+  try { mostra(await chiama(via, corpo)); } catch (e) { avvisa(e.message); }
+}
+function mostra(d) {
+  const uguale = JSON.stringify(d) === JSON.stringify(dati);
+  avvisa(d.avviso);
+  if (uguale) return;
+  dati = d;
+  if (!d.profili.length && !guida) avviaGuida();
+  if (guida && guida.passo === 3) disegna();
+  $("nota").textContent = d.sistema === "windows"
+    ? "Su Windows la separazione dei file si basa su regole e controlli. Per una sandbox vera usa l'app dentro WSL."
+    : "Le cartelle non assegnate a un profilo restano visibili a tutti gli account.";
+  $("vscode").hidden = !d.vscode || !d.profili.length;
+  const si = d.vscode === "si";
+  $("stato-vscode").textContent = si ? "Collegato" : "Non collegato: Claude in VS Code non rispetta i profili";
+  $("stato-vscode").className = "stato " + (si ? "bene" : "male");
+  $("collega").textContent = si ? "Scollega" : "Collega VS Code";
+  $("collega").className = si ? "" : "primo";
+  $("collega").onclick = () => fai("vscode", { collega: !si });
+  $("elenco").replaceChildren(...d.profili.map(carta));
+}
+// Riquadro con l'iniziale del nickname; il testo è nero sui colori chiari.
+function icona(p) {
+  const e = el("span", { className: "icona", textContent: ([...p.nome.trim()][0] || "").toUpperCase(), ariaHidden: "true" });
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(p.colore.slice(i, i + 2), 16));
+  e.style.background = p.colore;
+  e.style.color = r * .299 + g * .587 + b * .114 > 165 ? "#1d1d1f" : "#fff";
+  return e;
+}
+function carta(p) {
+  const ok = p.collegata.toLowerCase() === p.email.toLowerCase();
+  const stato = el("p", { className: "stato pillola " + (ok ? "bene" : "male"),
+    textContent: ok ? "Collegato" : p.collegata ? "Account sbagliato: " + p.collegata : "Da collegare" });
+  const login = el("button", { textContent: ok ? "Rifai il login" : "Accedi", className: ok ? "" : "primo", onclick: () => fai("login", { id: p.id }) });
+  return el("section", { className: "carta" },
+    el("div", { className: "testa" }, icona(p), el("div", {}, el("h2", { textContent: p.nome }), el("p", { className: "tenue", textContent: p.email })), stato),
+    el("ul", {}, ...p.cartelle.map((c, i) => el("li", {}, el("span", { textContent: c }),
+      el("button", { textContent: "Apri Claude", ariaLabel: "Apri Claude in " + c, className: ok ? "primo" : "", disabled: !ok, onclick: () => fai("apri", { id: p.id, indice: i }) })))),
+    el("div", { className: "azioni" }, login,
+      el("button", { textContent: "Modifica", onclick: () => scheda(p) }),
+      el("button", { textContent: "Togli", onclick: () => { daTogliere = p.id; $("titolo-conferma").textContent = "Togliere " + p.nome + "?"; $("conferma").showModal(); } })));
+}
+function scheda(p) {
+  inModifica = p;
+  const f = $("modulo").elements;
+  $("titolo").textContent = "Modifica " + p.nome;
+  f.nome.value = p.nome;
+  f.email.value = p.email;
+  f.cartelle.value = p.cartelle.join("\n");
+  f.colore.value = p.colore;
+  f.github.checked = !!p.github;
+  $("errore").textContent = "";
+  $("scheda").showModal();
+}
+
+// Procedura guidata: 1 nickname, 2 email e cartelle, 3 login, 4 fine.
+const idee = ["Lavoro", "Personale", "Università", "Clienti", "Associazione"];
+function voce(presente) {
+  const n = dati.profili.length + (guida ? guida.voci.length : 0);
+  return { nome: "", email: presente || "", cartelle: null, colore: colori[n % colori.length], predefinito: !!presente, github: false };
+}
+function avviaGuida() {
+  const prima = !dati.profili.length;
+  guida = { passo: 1, voci: [], prima, errore: "", dove: -1, nuovi: [] };
+  if (dati.presente) guida.voci.push(voce(dati.presente));
+  while (guida.voci.length < (prima ? 2 : 1)) guida.voci.push(voce());
+  disegna(true);
+}
+function chiudiGuida() { guida = null; $("guida").hidden = true; $("pagina").hidden = false; $("nuovo").hidden = false; }
+function cartellaProposta(nome) {
+  const sep = dati.sistema === "windows" ? "\\" : "/";
+  return ["~", "Claude", nome.replace(/[\\/:*?"<>|]+/g, "-").replace(/^[. ]+|[. ]+$/g, "") || "progetti"].join(sep);
+}
+function disegna(fuoco) {
+  $("guida").hidden = false; $("pagina").hidden = true; $("nuovo").hidden = true;
+  const titoli = ["Nomi", "Email e cartelle", "Login", "Fine"];
+  const passi = el("ol", { className: "passi" }, ...titoli.map((t, i) => {
+    const li = el("li", { textContent: t, className: i + 1 < guida.passo ? "fatto" : "" });
+    if (i + 1 === guida.passo) li.setAttribute("aria-current", "step");
+    return li;
+  }));
+  const f = el("form", { className: "carta", noValidate: true }, ...[passo1, passo2, passo3, passo4][guida.passo - 1]());
+  if (guida.errore) f.querySelector(".fondo").before(el("p", { className: "male", textContent: guida.errore, role: "alert" }));
+  // Un avviso sparisce appena si corregge qualcosa.
+  f.oninput = () => { guida.errore = ""; guida.dove = -1; f.querySelectorAll("[role=alert], p.male:not(.stato)").forEach(x => x.remove()); };
+  f.onsubmit = e => { e.preventDefault(); avanti(); };
+  $("guida").replaceChildren(passi, f);
+  if (fuoco) {
+    const campi = [...f.querySelectorAll("input[type=text], input[type=email]:not([readonly])")];
+    (campi.find(c => !c.value) || campi[0] || f.querySelector("button.primo") || f.querySelector(".fondo button")).focus();
+    scrollTo(0, 0);
+  }
+}
+function fondo(testo, indietro, testoIndietro) {
+  return el("div", { className: "fondo" },
+    indietro ? el("button", { type: "button", textContent: testoIndietro || "Indietro", onclick: indietro }) : el("span"),
+    el("button", { className: "primo", textContent: testo }));
+}
+function passo1() {
+  const v = guida.voci;
+  return [
+    el("h2", { textContent: guida.prima ? "Come vuoi chiamare i tuoi account?" : "Come vuoi chiamare il nuovo account?" }),
+    el("p", { className: "tenue", textContent: "Scegli un nickname che te li ricordi a colpo d'occhio. Lo vedrai qui e in basso dentro Claude, con il suo colore." }),
+    ...v.map((x, i) => {
+      const nome = el("input", { type: "text", value: x.nome, maxLength: 40, placeholder: i ? "es. Personale" : "es. Lavoro", ariaLabel: "Nickname dell'account " + (i + 1), oninput: e => { x.nome = e.target.value; } });
+      const riga = el("div", { className: "riga-nome" },
+        el("input", { type: "color", value: x.colore, ariaLabel: "Colore dell'account " + (i + 1), oninput: e => { x.colore = e.target.value; } }), nome);
+      if (v.length > 1) riga.append(el("button", { type: "button", textContent: "Togli", ariaLabel: "Togli l'account " + (i + 1), onclick: () => { v.splice(i, 1); guida.errore = ""; disegna(); } }));
+      return el("div", {}, riga, ...(x.predefinito ? [el("p", { className: "tenue", textContent: "È l'account già in uso su questo computer (" + x.email + "). Terrà la sua cronologia." })] : []));
+    }),
+    el("div", { className: "idee" }, el("span", { className: "tenue", textContent: "Idee:" }), ...idee.filter(n => !usato(n)).map(n =>
+      el("button", { type: "button", textContent: n, onclick: () => {
+        const libera = v.find(x => !x.nome.trim());
+        if (libera) libera.nome = n; else { v.push(voce()); v[v.length - 1].nome = n; }
+        guida.errore = "";
+        disegna();
+      } }))),
+    el("div", { className: "azioni" }, el("button", { type: "button", textContent: "+ Un altro account", onclick: () => { v.push(voce()); guida.errore = ""; disegna(true); } })),
+    fondo("Avanti", guida.prima ? null : chiudiGuida, "Annulla"),
+  ];
+}
+function usato(n) { return [...dati.profili, ...guida.voci].some(x => x.nome.trim().toLowerCase() === n.toLowerCase()); }
+function intesta(x, ...altro) {
+  return el("div", { className: "testa" }, icona(x), el("div", {}, el("h2", { textContent: x.nome }), ...altro));
+}
+function passo2() {
+  return [
+    el("h2", { textContent: "Email e cartelle" }),
+    el("p", { className: "tenue", textContent: "Ogni account vede solo le sue cartelle. Tu continui ad aprirle tutte. Se una cartella non esiste viene creata." }),
+    ...guida.voci.map((x, i) => {
+      // La proposta segue il nickname finché non viene modificata a mano.
+      if (x.cartelle === null || x.cartelle === x.proposta) x.cartelle = x.proposta = cartellaProposta(x.nome);
+      return el("div", { className: "voce" }, intesta(x),
+        el("label", {}, "Email dell'account Claude", el("input", { type: "email", value: x.email, readOnly: x.predefinito, placeholder: "nome@esempio.it", oninput: e => { x.email = e.target.value; } })),
+        el("label", {}, "Cartelle dei suoi progetti, una per riga", el("textarea", { rows: 2, value: x.cartelle, oninput: e => { x.cartelle = e.target.value; } })),
+        el("label", { className: "riga" }, el("input", { type: "checkbox", checked: x.github, onchange: e => { x.github = e.target.checked; } }),
+          el("span", { textContent: "Usa un login GitHub (gh) diverso dagli altri account" })),
+        ...(guida.dove === i ? [el("p", { className: "male", role: "alert", textContent: guida.erroreVoce })] : []));
+    }),
+    fondo("Crea gli account", () => vai(1)),
+  ];
+}
+const collegato = p => p.collegata.toLowerCase() === p.email.toLowerCase();
+function passo3() {
+  const miei = dati.profili.filter(p => guida.nuovi.includes(p.id));
+  const tutti = miei.every(collegato), prossimo = miei.find(p => !collegato(p));
+  return [
+    el("h2", { textContent: tutti ? "Tutti collegati" : "Accedi a ogni account, uno alla volta" }),
+    el("p", { className: "tenue", textContent: "Si apre un terminale e poi il browser. Prima di confermare, controlla che su claude.ai sia aperto l'account giusto: se è un altro, esci e rientra, oppure apri il link in una finestra anonima." }),
+    ...miei.map(p => {
+      const ok = collegato(p);
+      return el("div", { className: "voce" }, intesta(p, el("p", { className: "tenue", textContent: p.email }),
+        el("p", { className: "stato " + (ok ? "bene" : p.collegata ? "male" : ""), textContent: ok ? "✓ Collegato" : p.collegata ? "Hai fatto il login con " + p.collegata + ": riprova con l'account giusto" : "Da collegare" })),
+        ...(ok ? [] : [el("div", { className: "azioni" }, el("button", { type: "button", className: p === prossimo ? "primo" : "", textContent: "Accedi a " + p.nome, onclick: () => fai("login", { id: p.id }) }))]));
+    }),
+    tutti ? fondo("Avanti") : el("div", { className: "fondo" }, el("span"), el("button", { textContent: "Lo faccio dopo" })),
+  ];
+}
+function passo4() {
+  const miei = dati.profili.filter(p => guida.nuovi.includes(p.id));
+  return [
+    el("h2", { textContent: "Fatto" }),
+    el("p", { className: "tenue", textContent: "D'ora in poi apri Claude da qui, con il pulsante accanto alla cartella. Metti i progetti di ogni account nella sua cartella:" }),
+    ...miei.map(p => el("div", { className: "voce" }, intesta(p, ...p.cartelle.map(c => el("p", { className: "tenue", textContent: c }))))),
+    ...(dati.vscode === "no" ? [el("div", { className: "voce" }, el("h2", { textContent: "Usi Claude in VS Code?" }),
+      el("p", { className: "tenue", textContent: "Collegalo: userà da solo l'account della cartella aperta." }),
+      el("div", { className: "azioni" }, el("button", { type: "button", textContent: "Collega VS Code", onclick: async () => { await fai("vscode", { collega: true }); if (guida) disegna(); } })))]
+      : dati.vscode === "si" ? [el("p", { className: "voce bene", textContent: "✓ VS Code collegato. Ricarica la sua finestra." })] : []),
+    fondo("Vai ai tuoi account"),
+  ];
+}
+function vai(passo) { Object.assign(guida, { passo, errore: "", dove: -1 }); disegna(true); }
+async function avanti() {
+  const v = guida.voci;
+  if (guida.passo === 1) {
+    const nomi = [...dati.profili, ...v].map(x => x.nome.trim().toLowerCase());
+    guida.errore = !v.every(x => x.nome.trim()) ? "Dai un nickname a ogni account, oppure togli quelli che non ti servono."
+      : new Set(nomi).size < nomi.length ? "Due account hanno lo stesso nickname: cambiane uno." : "";
+    return guida.errore ? disegna() : vai(2);
+  }
+  if (guida.passo === 2) {
+    const prima = new Set(dati.profili.map(p => p.id));
+    try {
+      const d = await chiama("guida", v.map(({ proposta, ...x }) => ({ ...x, cartelle: x.cartelle.split("\n") })));
+      guida.nuovi = d.profili.map(p => p.id).filter(id => !prima.has(id));
+      guida.passo = 3;
+      mostra(d);
+      vai(3);
+    } catch (e) {
+      if (e.indice === undefined) guida.errore = e.message;
+      else Object.assign(guida, { errore: "", dove: e.indice, erroreVoce: e.message });
+      disegna();
+      const m = $("guida").querySelector(".male"); if (m) m.scrollIntoView({ block: "center" });
+    }
+    return;
+  }
+  if (guida.passo === 3) return vai(4);
+  chiudiGuida();
+}
+$("modulo").onsubmit = async ev => {
+  ev.preventDefault();
+  const f = ev.target.elements;
+  try {
+    const d = await chiama("salva", { id: inModifica.id, nome: f.nome.value, email: f.email.value,
+      colore: f.colore.value, cartelle: f.cartelle.value.split("\n"), github: f.github.checked });
+    $("scheda").close();
+    mostra(d);
+  } catch (e) { $("errore").textContent = e.message; }
+};
+const radice = document.documentElement;
+for (const r of $("aspetto").querySelectorAll("input")) {
+  r.checked = r.value === radice.dataset.aspetto;
+  r.onchange = () => { radice.dataset.aspetto = r.value; chiama("aspetto", { aspetto: r.value }).catch(e => avvisa(e.message)); };
+}
+$("nuovo").onclick = avviaGuida;
+$("annulla").onclick = () => $("scheda").close();
+$("tieni").onclick = () => $("conferma").close();
+$("togli").onclick = () => { $("conferma").close(); fai("togli", { id: daTogliere }); };
+// Al ritorno sulla finestra, per esempio dopo un login, lo stato si aggiorna da solo.
+addEventListener("focus", () => fai("profili"));
+// Durante il login lo stato si aggiorna anche senza tornare sulla finestra.
+let inCorso = false;
+setInterval(async () => {
+  if (!guida || guida.passo !== 3 || inCorso) return;
+  inCorso = true;
+  await fai("profili");
+  inCorso = false;
+}, 3000);
+new EventSource("/vivo?t=" + codice);
+fai("profili");
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+#!/bin/bash
+# Lancia un comando (Claude) senza accesso alla home dell'altro account.
+#
+#   claude-isolato claude [argomenti...]
+#
+# Il limite vale per il processo lanciato e per tutti i suoi figli (Bash, MCP, hook), non per
+# l'utente: Finder, terminale ed editor continuano a vedere tutto.
+# Si usa anche in VS Code, come valore di "claudeCode.claudeProcessWrapper".
+# Mappa in /etc/claude-accounts, una riga per utente: "utente email ruolo home".
+
+# Se VS Code non ha un suo eseguibile di Claude passa solo le opzioni.
+case "${1:-}" in -*) set -- claude "$@" ;; esac
+[ $# -gt 0 ] || { echo "Uso: claude-isolato comando [argomenti...]" >&2; exit 64; }
+user="$(id -un)"
+rules=""; known=0; mine=""
+while read -r name _ role home; do
+  [ -n "$name" ] || continue
+  if [ "$name" = "$user" ]; then known=1; mine="$role"; continue; fi
+  [ -n "$home" ] || { echo "claude-isolato: manca la home di $name in /etc/claude-accounts" >&2; exit 1; }
+  rules="$rules (subpath \"$home\") (subpath \"/System/Volumes/Data$home\")"
+done < /etc/claude-accounts || exit 1
+
+# Il secondo utente è già fermato dai permessi: la home del principale è 700. Senza sandbox per lui
+# funzionano anche gli strumenti che ne creano una propria.
+if [ "$mine" = isolato ]; then exec "$@"; fi
+
+# Utente non configurato, o già dentro la sandbox (Claude che lancia claude): le sandbox non si
+# annidano, e quella del padre vale già.
+if [ "$known" -eq 0 ] || [ -z "$rules" ] || [ -n "${CLAUDE_ISOLATO:-}" ]; then exec "$@"; fi
+export CLAUDE_ISOLATO=1
+exec /usr/bin/sandbox-exec -p "(version 1) (allow default) (deny file-read* file-write*$rules)" "$@"

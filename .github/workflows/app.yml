@@ -1,0 +1,78 @@
+# Prove dell'app e degli script macOS su macchine vere. I minuti su Mac contano 10 volte.
+name: Prove
+on:
+  push:
+    paths: ["app/**.go", "app/packaging/**", "app/build.sh", "macos/**", ".github/workflows/app.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: prove-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        # "[solo windows]" nel messaggio di commit evita di consumare minuti Mac.
+        os: ${{ fromJSON(contains(github.event.head_commit.message, '[solo windows]') && '["windows-latest"]' || '["ubuntu-24.04","macos-latest","windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - run: npm install -g @anthropic-ai/claude-code
+      - name: Pacchetti
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq nsis bubblewrap
+          app/build.sh && sudo apt-get install -y ./app/dist/*_amd64.deb
+      - run: go test -v .
+        working-directory: app
+      - name: Prova su Linux
+        if: runner.os == 'Linux'
+        run: bash app/packaging/prova.sh accountfence accountfence-vscode
+      - name: Prova su Mac
+        if: runner.os == 'macOS'
+        run: |
+          cd app && mkdir m
+          GOARCH=arm64 go build -o m/accountfence-arm64 . && GOARCH=amd64 go build -o m/accountfence-amd64 .
+          sed 's/VERSIONE/0/' packaging/Info.plist > m/Info.plist
+          cp packaging/icona.icns packaging/installa-mac.sh m/
+          bash m/installa-mac.sh
+          A="$HOME/Applications/AccountFence.app/Contents/MacOS"
+          bash packaging/prova.sh "$HOME/.local/bin/accountfence" "$A/accountfence-vscode"
+      - name: Prova su Windows
+        if: runner.os == 'Windows'
+        run: |
+          cd app && mkdir w
+          go build -o w/accountfence.exe . && cp w/accountfence.exe w/accountfence-vscode.exe
+          bash packaging/prova.sh "$PWD/w/accountfence.exe" "$PWD/w/accountfence-vscode.exe"
+
+  due-utenti-mac:
+    if: ${{ !contains(github.event.head_commit.message, '[solo windows]') }}
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installa due volte e verifica
+        run: |
+          sudo sysadminctl -addUser secondo -fullName secondo -password "Prova-$RANDOM-x" 2>&1 | tail -2
+          printf 'MAIN_EMAIL=uno@example.com\nISOLATED_USER=secondo\nISOLATED_EMAIL=due@example.com\n' > macos/config.local.env
+          sudo bash macos/install.sh
+          cd /
+          sudo -u secondo -H bash -c 'mkdir -p ~/Progetti && echo x > ~/Progetti/f'
+          (cd "$GITHUB_WORKSPACE" && sudo bash macos/install.sh > /dev/null)
+          echo y >> /Users/secondo/Progetti/f && chmod +x /Users/secondo/Progetti/f
+          echo z > /Users/secondo/Progetti/mio
+          sudo -u secondo -H bash -c 'echo w >> ~/Progetti/mio && rm ~/Progetti/mio'
+          ls -le /Users/secondo/Progetti
+          for u in "$USER" secondo; do
+            sudo -u "$u" -H /usr/local/bin/claude-separazione-verifica | tee /tmp/v.txt || true
+            # Manca solo il login, che qui non si può fare.
+            [ "$(grep -c '✗' /tmp/v.txt)" = 1 ] && grep -q '✗ account' /tmp/v.txt
+          done
+          zsh -ic 'whence -w claude' | grep -q function
