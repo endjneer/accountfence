@@ -2,6 +2,6 @@ version: "2"
 linters:
   exclusions:
     rules:
-      # Nei test un errore di preparazione fa comunque fallire il controllo che segue.
+      # In tests a failed setup step makes the check that follows fail anyway.
       - path: _test\.go
         linters: [errcheck]

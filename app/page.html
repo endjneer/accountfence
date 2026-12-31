@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="{{language}}" data-theme="{{theme}}" data-choice="{{choice}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AccountFence</title>
+<style>
+  @font-face { font-family:Figtree; font-weight:300 900; src:url("data:font/woff2;base64,{{font}}") format("woff2"); }
+  /* macOS 27 look: one translucent toolbar, rounded groups with separators, capsule buttons.
+     The dark colours appear twice: for the system theme and for the one picked by hand. */
+  :root {
+    color-scheme:light;
+    --bg:#f2f2f7; --bar:rgba(250,250,252,.78); --group:#fff; --sheet:rgba(250,250,252,.94);
+    --text:#1d1d1f; --muted:#626267; --line:rgba(60,60,67,.14); --border:rgba(0,0,0,.07);
+    --button:rgba(118,118,128,.13); --button-hover:rgba(118,118,128,.22); --field:rgba(118,118,128,.09); --selected:#fff;
+    --accent:#0071e3; --accent-hover:#0066cc; --off:#d1d1d6; --bad:#c5221b; --good:#187a36; --bad-bg:rgba(255,56,60,.1); --good-bg:rgba(52,199,89,.15);
+    --shadow:0 1px 2px rgba(0,0,0,.04), 0 6px 20px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { color-scheme:dark;
+    --bg:#161618; --bar:rgba(36,36,38,.75); --group:#242426; --sheet:rgba(44,44,46,.94);
+    --text:#f5f5f7; --muted:#a1a1a8; --line:rgba(255,255,255,.1); --border:rgba(255,255,255,.08);
+    --button:rgba(255,255,255,.1); --button-hover:rgba(255,255,255,.17); --field:rgba(255,255,255,.07); --selected:#636366;
+    --accent:#0a78e8; --accent-hover:#0070dc; --off:#55555a; --bad:#ff8078; --good:#4cd471; --bad-bg:rgba(255,66,69,.17); --good-bg:rgba(48,209,88,.16);
+    --shadow:none; } }
+  :root[data-theme=dark] { color-scheme:dark;
+    --bg:#161618; --bar:rgba(36,36,38,.75); --group:#242426; --sheet:rgba(44,44,46,.94);
+    --text:#f5f5f7; --muted:#a1a1a8; --line:rgba(255,255,255,.1); --border:rgba(255,255,255,.08);
+    --button:rgba(255,255,255,.1); --button-hover:rgba(255,255,255,.17); --field:rgba(255,255,255,.07); --selected:#636366;
+    --accent:#0a78e8; --accent-hover:#0070dc; --off:#55555a; --bad:#ff8078; --good:#4cd471; --bad-bg:rgba(255,66,69,.17); --good-bg:rgba(48,209,88,.16);
+    --shadow:none; }
+  * { box-sizing:border-box; }
+  html { background:var(--bg); scroll-padding-top:72px; }
+  body { margin:0; color:var(--text); font:15px/1.45 Figtree, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI Variable", "Segoe UI", Ubuntu, sans-serif; -webkit-font-smoothing:antialiased; }
+  header { position:sticky; top:0; z-index:1; background:var(--bar); -webkit-backdrop-filter:blur(24px) saturate(180%); backdrop-filter:blur(24px) saturate(180%); border-bottom:1px solid var(--line); }
+  .bar { max-width:720px; min-height:56px; margin:0 auto; padding:10px 20px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  main { max-width:720px; margin:0 auto; padding:24px 20px 56px; }
+  h1 { font-size:1.3rem; font-weight:800; letter-spacing:-.025em; margin:0 auto 0 0; }
+  h2 { font-size:1.12rem; font-weight:700; letter-spacing:-.012em; margin:0; overflow-wrap:anywhere; }
+  .setup > form > h2 { font-size:1.75rem; line-height:1.2; font-weight:800; letter-spacing:-.03em; }
+  ul li span, textarea, .path { font-family:ui-monospace, "SF Mono", "Cascadia Mono", "Ubuntu Mono", Consolas, monospace !important; font-size:.86rem !important; }
+  p { margin:0; }
+  .muted { color:var(--muted); font-size:.93rem; overflow-wrap:anywhere; }
+  #note { padding:0 16px; font-size:.86rem; }
+  .card { background:var(--group); border:1px solid var(--border); border-radius:18px; box-shadow:var(--shadow); padding:16px; margin-bottom:16px; }
+  .setup .card { padding:24px; border-radius:22px; }
+  .heading { display:flex; gap:12px; align-items:center; }
+  .heading > div { flex:1; min-width:0; }
+  .icon { width:38px; height:38px; border-radius:10px; flex:none; display:grid; place-items:center; font-size:1.15rem; font-weight:600; box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12), inset 0 1px 0 rgba(255,255,255,.3); }
+  .status { font-size:.86rem; font-weight:600; }
+  .good { color:var(--good); } .bad { color:var(--bad); }
+  .pill { padding:3px 10px; border-radius:99px; background:var(--button); max-width:50%; overflow-wrap:anywhere; }
+  .pill.good { background:var(--good-bg); } .pill.bad { background:var(--bad-bg); }
+  ul { list-style:none; margin:12px 0 0 50px; padding:0; }
+  li { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:9px 0; border-top:1px solid var(--line); }
+  li span { overflow-wrap:anywhere; min-width:0; }
+  button { font:inherit; font-weight:600; min-height:30px; padding:4px 14px; border-radius:99px; border:0; background:var(--button); color:var(--text); cursor:pointer; flex:none; transition:background .15s; }
+  select { appearance:none; font:inherit; font-weight:600; height:30px; padding:0 14px; border:0; border-radius:99px; background:var(--button); color:var(--text); cursor:pointer; }
+  select:hover { background:var(--button-hover); }
+  option { background:var(--group); color:var(--text); }
+  button:hover { background:var(--button-hover); }
+  button:active { opacity:.8; }
+  button.primary { background:var(--accent); color:#fff; }
+  button.primary:hover { background:var(--accent-hover); }
+  button.danger { color:var(--bad); background:var(--bad-bg); }
+  button:disabled { opacity:.4; cursor:default; }
+  :focus-visible { outline:3px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset:2px; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .card > .heading + ul + .actions { margin:0 0 0 50px; padding-top:12px; border-top:1px solid var(--line); }
+  .warning { background:var(--bad-bg); box-shadow:none; }
+  .theme { display:flex; margin:0; padding:2px; border:0; border-radius:99px; background:var(--button); }
+  .theme label { margin:0; display:grid; place-items:center; width:34px; height:26px; border-radius:99px; color:var(--muted); cursor:pointer; }
+  .theme label:has(:checked) { background:var(--selected); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.16); }
+  .theme label:has(:focus-visible) { outline:3px solid color-mix(in srgb, var(--accent) 60%, transparent); }
+  .theme input { position:absolute; opacity:0; pointer-events:none; }
+  .theme svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; }
+  dialog { background:var(--sheet); -webkit-backdrop-filter:blur(30px) saturate(180%); backdrop-filter:blur(30px) saturate(180%); color:var(--text); border:1px solid var(--border); border-radius:24px; box-shadow:0 20px 60px rgba(0,0,0,.3); padding:24px; width:min(480px, calc(100vw - 24px)); }
+  dialog::backdrop { background:rgba(0,0,0,.3); }
+  dialog h2 { font-size:1.35rem; font-weight:800; letter-spacing:-.02em; }
+  label + .muted { margin-top:6px; }
+  dialog h2 + p { margin-top:8px; }
+  dialog .actions { justify-content:flex-end; margin-top:22px; }
+  #confirm { width:min(360px, calc(100vw - 24px)); }
+  label { display:block; margin-top:14px; font-weight:600; }
+  label.row { display:flex; flex-direction:row-reverse; justify-content:space-between; gap:12px; align-items:center; font-weight:400; }
+  input[type=text], input[type=email], textarea { display:block; width:100%; font:inherit; font-weight:400; padding:8px 12px; margin-top:6px; border:1px solid transparent; border-radius:10px; background:var(--field); color:var(--text); }
+  textarea { resize:vertical; }
+  input:is([type=text], [type=email]):focus-visible, textarea:focus-visible { outline-offset:0; }
+  input[readonly] { color:var(--muted); }
+  ::placeholder { color:var(--muted); opacity:.75; }
+  input[type=color] { appearance:none; display:block; margin-top:6px; width:38px; height:38px; padding:0; border:0; border-radius:10px; background:none; cursor:pointer; overflow:hidden; flex:none; }
+  input[type=color]::-webkit-color-swatch-wrapper { padding:0; }
+  input[type=color]::-webkit-color-swatch, input[type=color]::-moz-color-swatch { border:0; border-radius:10px; }
+  input[type=checkbox] { appearance:none; flex:none; width:40px; height:24px; margin:0; border-radius:99px; background:var(--off); position:relative; cursor:pointer; transition:background .2s; }
+  input[type=checkbox]::before { content:""; position:absolute; inset:2px auto 2px 2px; width:24px; border-radius:99px; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transition:transform .2s; }
+  input[type=checkbox]:checked { background:var(--accent); }
+  input[type=checkbox]:checked::before { transform:translateX(12px); }
+  .steps { display:flex; gap:8px; list-style:none; margin:0 0 18px; padding:0; }
+  .steps li { flex:1; border:0; padding:0 2px; font-size:.86rem; color:var(--muted); display:block; }
+  .steps li::before { content:""; display:block; height:5px; border-radius:99px; background:var(--button-hover); margin-bottom:6px; }
+  .steps li.done::before { background:var(--good); }
+  .steps li[aria-current] { color:var(--text); font-weight:600; }
+  .steps li[aria-current]::before { background:var(--accent); }
+  .name-row { display:flex; gap:10px; align-items:center; margin-top:14px; }
+  .name-row input { margin:0; }
+  .name-row + .muted { margin:4px 0 0 48px; }
+  .ideas { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:18px; }
+  .footer { display:flex; justify-content:space-between; gap:8px; margin-top:24px; }
+  .footer button { min-height:34px; padding:6px 20px; }
+  .setup h2 + .muted { margin-top:4px; }
+  .setup .bad { margin-top:12px; } .setup .status, .setup .pill { margin-top:0; }
+  .entry { border-top:1px solid var(--line); margin-top:20px; padding-top:18px; }
+  @media (max-width:480px) { ul, .card > .heading + ul + .actions { margin-left:0; } .heading { flex-wrap:wrap; } .pill { max-width:none; } .setup .card { padding:18px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+  @media (prefers-reduced-transparency: reduce) { header { background:var(--group); } dialog { background:var(--group); } }
+  @media (prefers-contrast: more) { :root { --border:currentColor; --line:var(--muted); } input, textarea, button { box-shadow:0 0 0 1px var(--muted); } }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <h1>AccountFence</h1>
+  <fieldset class="theme" id="theme" aria-label="Appearance">
+    <label title="Automatic: follows the system"><input type="radio" name="theme" value="" aria-label="Automatic"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></label>
+    <label title="Light"><input type="radio" name="theme" value="light" aria-label="Light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.2v1.3M8 13.5v1.3M1.2 8h1.3M13.5 8h1.3M3.200 3.200l.9.9M11.900 11.900l.9.9M3.200 12.800l.9-.9M11.900 4.100l.9-.9"/></svg></label>
+    <label title="Dark"><input type="radio" name="theme" value="dark" aria-label="Dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.7A5.9 5.9 0 0 1 6.3 2.5a5.9 5.9 0 1 0 7.200 7.200z" stroke-linejoin="round"/></svg></label>
+  </fieldset>
+  <select id="language" aria-label="Language"><option value="">Language: auto</option><option value="en">English</option><option value="it">Italiano</option></select>
+  <button class="primary" id="add">Add account</button>
+</div></header>
+<main>
+  <div class="card warning" id="warning" role="alert" hidden></div>
+  <div id="setup" class="setup" hidden></div>
+  <div id="accounts">
+  <div id="list" aria-live="polite"></div>
+  <section class="card" id="vscode" hidden>
+    <h2>VS Code</h2>
+    <p class="status" id="vscode-status"></p>
+    <p class="muted">The Claude extension will use the profile that owns the open folder. Reload the VS Code window after changing this.</p>
+    <div class="actions"><button id="connect"></button></div>
+  </section>
+  <p class="muted" id="note"></p>
+  </div>
+</main>
+
+<dialog id="editor" aria-labelledby="editor-title">
+  <form id="edit-form">
+    <h2 id="editor-title"></h2>
+    <label>Nickname <input type="text" name="name" maxlength="40" required placeholder="Work"></label>
+    <label>Email of the Claude account <input type="email" name="email" required></label>
+    <label>Project folders, one per line
+      <textarea name="folders" rows="3" required aria-describedby="folders-help"></textarea></label>
+    <p class="muted" id="folders-help">The other profiles will not see them. Missing folders are created.</p>
+    <label>Colour <input type="color" name="color"></label>
+    <label class="row"><input type="checkbox" name="github">
+      <span>Separate GitHub login (<code>gh</code>)</span></label>
+    <p class="bad" id="error" role="alert"></p>
+    <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <p>Projects, history and login stay on this computer, but its folders will no longer be hidden from the other profiles.</p>
+  <div class="actions"><button id="keep">Cancel</button><button class="danger" id="remove">Remove from list</button></div>
+</dialog>
+
+<script>
+// The token in the address works once: it is traded for the code sent with every request.
+// The code stays in this tab, so the page can be reloaded.
+let code = "";
+async function enter() {
+  const t = new URLSearchParams(location.search).get("t");
+  try {
+    if (t) {
+      const r = await fetch("/api/enter", { method: "POST", body: JSON.stringify({ t }) });
+      if (r.ok) sessionStorage.setItem("code", (await r.json()).code);
+    }
+    code = sessionStorage.getItem("code") || "";
+    history.replaceState(null, "", "/");
+  } catch {}
+}
+// Texts are in English and are the keys of the Italian translation; {0} is the variable part.
+const IT = {
+  "Appearance": "Aspetto",
+  "Language": "Lingua",
+  "Language: auto": "Lingua: auto",
+  "Automatic: follows the system": "Automatico: come il sistema",
+  "Automatic": "Automatico",
+  "Light": "Chiaro",
+  "Dark": "Scuro",
+  "Add account": "Aggiungi account",
+  "The Claude extension will use the profile that owns the open folder. Reload the VS Code window after changing this.": "L'estensione di Claude userà il profilo della cartella aperta. Dopo il cambio ricarica la finestra di VS Code.",
+  "Work": "Lavoro",
+  "Email of the Claude account": "Email dell'account Claude",
+  "Project folders, one per line": "Cartelle di lavoro, una per riga",
+  "The other profiles will not see them. Missing folders are created.": "Gli altri profili non le vedranno. Se non esistono vengono create.",
+  "Colour": "Colore",
+  "Separate GitHub login (": "Login GitHub (",
+  ")": ") separato",
+  "Cancel": "Annulla",
+  "Save": "Salva",
+  "Projects, history and login stay on this computer, but its folders will no longer be hidden from the other profiles.": "Progetti, cronologia e login restano sul computer. Le sue cartelle però non saranno più nascoste agli altri profili.",
+  "Remove from list": "Togli dall'elenco",
+  "The program was closed. Reopen AccountFence.": "Il programma è stato chiuso. Riapri AccountFence.",
+  "Invalid response. Reopen AccountFence.": "Risposta non valida. Riapri AccountFence.",
+  "On Windows files are kept apart by rules and checks. For a real sandbox, use the app inside WSL.": "Su Windows la separazione dei file si basa su regole e controlli. Per una sandbox vera usa l'app dentro WSL.",
+  "Folders not assigned to a profile stay visible to every account.": "Le cartelle non assegnate a un profilo restano visibili a tutti gli account.",
+  "Signed in": "Collegato",
+  "Connected": "Connesso",
+  "Not connected: Claude in VS Code ignores the profiles": "Non collegato: Claude in VS Code non rispetta i profili",
+  "Disconnect": "Scollega",
+  "Connect VS Code": "Collega VS Code",
+  "Wrong account: {0}": "Account sbagliato: {0}",
+  "Not signed in": "Da collegare",
+  "Sign in again": "Rifai il login",
+  "Sign in": "Accedi",
+  "Open Claude": "Apri Claude",
+  "Open Claude in {0}": "Apri Claude in {0}",
+  "Edit": "Modifica",
+  "Remove": "Togli",
+  "Remove {0}?": "Togliere {0}?",
+  "Edit {0}": "Modifica {0}",
+  "Personal": "Personale",
+  "University": "Università",
+  "Clients": "Clienti",
+  "Volunteering": "Associazione",
+  "projects": "progetti",
+  "Names": "Nomi",
+  "Email and folders": "Email e cartelle",
+  "Done": "Fine",
+  "Back": "Indietro",
+  "What do you want to call your accounts?": "Come vuoi chiamare i tuoi account?",
+  "What do you want to call the new account?": "Come vuoi chiamare il nuovo account?",
+  "Pick a nickname you will recognise at a glance. You will see it here and at the bottom of Claude, in its colour.": "Scegli un nickname che te li ricordi a colpo d'occhio. Lo vedrai qui e in basso dentro Claude, con il suo colore.",
+  "e.g. Personal": "es. Personale",
+  "e.g. Work": "es. Lavoro",
+  "Nickname of account {0}": "Nickname dell'account {0}",
+  "Colour of account {0}": "Colore dell'account {0}",
+  "Remove account {0}": "Togli l'account {0}",
+  "This is the account already in use on this computer ({0}). It keeps its history.": "È l'account già in uso su questo computer ({0}). Terrà la sua cronologia.",
+  "Ideas:": "Idee:",
+  "+ Another account": "+ Un altro account",
+  "Next": "Avanti",
+  "Each account sees only its own folders. You can still open all of them. Missing folders are created.": "Ogni account vede solo le sue cartelle. Tu continui ad aprirle tutte. Se una cartella non esiste viene creata.",
+  "name@example.com": "nome@esempio.it",
+  "Folders with its projects, one per line": "Cartelle dei suoi progetti, una per riga",
+  "Use a GitHub login (gh) separate from the other accounts": "Usa un login GitHub (gh) diverso dagli altri account",
+  "Create accounts": "Crea gli account",
+  "All signed in": "Tutti collegati",
+  "Sign in to each account, one at a time": "Accedi a ogni account, uno alla volta",
+  "A terminal opens, then your browser. Before you confirm, check that claude.ai is open on the right account: if not, sign out and back in, or open the link in a private window.": "Si apre un terminale e poi il browser. Prima di confermare, controlla che su claude.ai sia aperto l'account giusto: se è un altro, esci e rientra, oppure apri il link in una finestra anonima.",
+  "✓ Signed in": "✓ Collegato",
+  "You signed in as {0}: try again with the right account": "Hai fatto il login con {0}: riprova con l'account giusto",
+  "Sign in to {0}": "Accedi a {0}",
+  "I'll do it later": "Lo faccio dopo",
+  "All set": "Fatto",
+  "From now on open Claude from here, with the button next to the folder. Keep each account's projects in its own folder:": "D'ora in poi apri Claude da qui, con il pulsante accanto alla cartella. Metti i progetti di ogni account nella sua cartella:",
+  "Do you use Claude in VS Code?": "Usi Claude in VS Code?",
+  "Connect it: it will use the account that owns the open folder.": "Collegalo: userà da solo l'account della cartella aperta.",
+  "✓ VS Code connected. Reload its window.": "✓ VS Code collegato. Ricarica la sua finestra.",
+  "Go to your accounts": "Vai ai tuoi account",
+  "Give every account a nickname, or remove the ones you do not need.": "Dai un nickname a ogni account, oppure togli quelli che non ti servono.",
+  "Two accounts have the same nickname: change one.": "Due account hanno lo stesso nickname: cambiane uno.",
+};
+const italian = document.documentElement.lang === "it";
+const T = (s, x) => ((italian && IT[s]) || s).replace("{0}", () => x);
+if (italian) {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) {
+    const n = w.currentNode, s = n.data.trim();
+    if (IT[s] && n.parentNode.localName !== "script") n.data = n.data.replace(s, () => IT[s]);
+  }
+  for (const e of document.querySelectorAll("[title], [aria-label], [placeholder]"))
+    for (const a of ["title", "aria-label", "placeholder"]) if (IT[e.getAttribute(a)]) e.setAttribute(a, IT[e.getAttribute(a)]);
+}
+const $ = id => document.getElementById(id);
+const colors = ["#3b82f6", "#ea580c", "#16a34a", "#a855f7", "#db2777", "#0891b2"];
+let data = { profiles: [] }, editing = null, setup = null, toRemove = null;
+
+async function call(via, body) {
+  let r;
+  try {
+    r = await fetch("/api/" + via, { method: body ? "POST" : "GET", headers: { "X-Code": code }, body: body && JSON.stringify(body) });
+  } catch { throw new Error(T("The program was closed. Reopen AccountFence.")); }
+  const d = await r.json().catch(() => ({ error: T("Invalid response. Reopen AccountFence.") }));
+  if (!r.ok) throw Object.assign(new Error(d.error), { index: d.index });
+  return d;
+}
+function el(tag, props, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children);
+  return e;
+}
+function warn(testo) { $("warning").textContent = testo; $("warning").hidden = !testo; }
+async function run(via, body) {
+  try { show(await call(via, body)); } catch (e) { warn(e.message); }
+}
+function show(d) {
+  const same = JSON.stringify(d) === JSON.stringify(data);
+  warn(d.warning);
+  if (same) return;
+  data = d;
+  if (!d.profiles.length && !setup) startSetup();
+  if (setup && setup.step === 3) draw();
+  $("note").textContent = d.os === "windows"
+    ? T("On Windows files are kept apart by rules and checks. For a real sandbox, use the app inside WSL.")
+    : T("Folders not assigned to a profile stay visible to every account.");
+  $("vscode").hidden = !d.vscode || !d.profiles.length;
+  const yes = d.vscode === "yes";
+  $("vscode-status").textContent = yes ? T("Connected") : T("Not connected: Claude in VS Code ignores the profiles");
+  $("vscode-status").className = "status " + (yes ? "good" : "bad");
+  $("connect").textContent = yes ? T("Disconnect") : T("Connect VS Code");
+  $("connect").className = yes ? "" : "primary";
+  $("connect").onclick = () => run("vscode", { connect: !yes });
+  $("list").replaceChildren(...d.profiles.map(card));
+}
+// Square with the nickname's initial; the letter is black on light colours.
+function icon(p) {
+  const e = el("span", { className: "icon", textContent: ([...p.name.trim()][0] || "").toUpperCase(), ariaHidden: "true" });
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(p.color.slice(i, i + 2), 16));
+  e.style.background = p.color;
+  e.style.color = r * .299 + g * .587 + b * .114 > 165 ? "#1d1d1f" : "#fff";
+  return e;
+}
+function card(p) {
+  const ok = p.signedInAs.toLowerCase() === p.email.toLowerCase();
+  const status = el("p", { className: "status pill " + (ok ? "good" : "bad"),
+    textContent: ok ? T("Signed in") : p.signedInAs ? T("Wrong account: {0}", p.signedInAs) : T("Not signed in") });
+  const login = el("button", { textContent: ok ? T("Sign in again") : T("Sign in"), className: ok ? "" : "primary", onclick: () => run("login", { id: p.id }) });
+  return el("section", { className: "card" },
+    el("div", { className: "heading" }, icon(p), el("div", {}, el("h2", { textContent: p.name }), el("p", { className: "muted", textContent: p.email })), status),
+    el("ul", {}, ...p.folders.map((c, i) => el("li", {}, el("span", { textContent: c }),
+      el("button", { textContent: T("Open Claude"), ariaLabel: T("Open Claude in {0}", c), className: ok ? "primary" : "", disabled: !ok, onclick: () => run("open", { id: p.id, index: i }) })))),
+    el("div", { className: "actions" }, login,
+      el("button", { textContent: T("Edit"), onclick: () => editor(p) }),
+      el("button", { textContent: T("Remove"), onclick: () => { toRemove = p.id; $("confirm-title").textContent = T("Remove {0}?", p.name); $("confirm").showModal(); } })));
+}
+function editor(p) {
+  editing = p;
+  const f = $("edit-form").elements;
+  $("editor-title").textContent = T("Edit {0}", p.name);
+  f.name.value = p.name;
+  f.email.value = p.email;
+  f.folders.value = p.folders.join("\n");
+  f.color.value = p.color;
+  f.github.checked = !!p.github;
+  $("error").textContent = "";
+  $("editor").showModal();
+}
+
+// Setup guide: 1 nicknames, 2 email and folders, 3 sign in, 4 all set.
+const ideas = [T("Work"), T("Personal"), T("University"), T("Clients"), T("Volunteering")];
+function entry(existing) {
+  const n = data.profiles.length + (setup ? setup.entries.length : 0);
+  return { name: "", email: existing || "", folders: null, color: colors[n % colors.length], default: !!existing, github: false };
+}
+function startSetup() {
+  const first = !data.profiles.length;
+  setup = { step: 1, entries: [], first, error: "", where: -1, created: [] };
+  if (data.existing) setup.entries.push(entry(data.existing));
+  while (setup.entries.length < (first ? 2 : 1)) setup.entries.push(entry());
+  draw(true);
+}
+function closeSetup() { setup = null; $("setup").hidden = true; $("accounts").hidden = false; $("add").hidden = false; }
+function suggestedFolder(name) {
+  const sep = data.os === "windows" ? "\\" : "/";
+  return ["~", "Claude", name.replace(/[\\/:*?"<>|]+/g, "-").replace(/^[. ]+|[. ]+$/g, "") || T("projects")].join(sep);
+}
+function draw(focusFirst) {
+  $("setup").hidden = false; $("accounts").hidden = true; $("add").hidden = true;
+  const titles = [T("Names"), T("Email and folders"), T("Sign in"), T("Done")];
+  const steps = el("ol", { className: "steps" }, ...titles.map((t, i) => {
+    const li = el("li", { textContent: t, className: i + 1 < setup.step ? "done" : "" });
+    if (i + 1 === setup.step) li.setAttribute("aria-current", "step");
+    return li;
+  }));
+  const f = el("form", { className: "card", noValidate: true }, ...[step1, step2, step3, step4][setup.step - 1]());
+  if (setup.error) f.querySelector(".footer").before(el("p", { className: "bad", textContent: setup.error, role: "alert" }));
+  // A message goes away as soon as something is corrected.
+  f.oninput = () => { setup.error = ""; setup.where = -1; f.querySelectorAll("[role=alert], p.bad:not(.status)").forEach(x => x.remove()); };
+  f.onsubmit = e => { e.preventDefault(); advance(); };
+  $("setup").replaceChildren(steps, f);
+  if (focusFirst) {
+    const fields = [...f.querySelectorAll("input[type=text], input[type=email]:not([readonly])")];
+    (fields.find(c => !c.value) || fields[0] || f.querySelector("button.primary") || f.querySelector(".footer button")).focus();
+    scrollTo(0, 0);
+  }
+}
+function footer(testo, back, backText) {
+  return el("div", { className: "footer" },
+    back ? el("button", { type: "button", textContent: backText || T("Back"), onclick: back }) : el("span"),
+    el("button", { className: "primary", textContent: testo }));
+}
+function step1() {
+  const v = setup.entries;
+  return [
+    el("h2", { textContent: setup.first ? T("What do you want to call your accounts?") : T("What do you want to call the new account?") }),
+    el("p", { className: "muted", textContent: T("Pick a nickname you will recognise at a glance. You will see it here and at the bottom of Claude, in its colour.") }),
+    ...v.map((x, i) => {
+      const name = el("input", { type: "text", value: x.name, maxLength: 40, placeholder: i ? T("e.g. Personal") : T("e.g. Work"), ariaLabel: T("Nickname of account {0}", i + 1), oninput: e => { x.name = e.target.value; } });
+      const row = el("div", { className: "name-row" },
+        el("input", { type: "color", value: x.color, ariaLabel: T("Colour of account {0}", i + 1), oninput: e => { x.color = e.target.value; } }), name);
+      if (v.length > 1) row.append(el("button", { type: "button", textContent: T("Remove"), ariaLabel: T("Remove account {0}", i + 1), onclick: () => { v.splice(i, 1); setup.error = ""; draw(); } }));
+      return el("div", {}, row, ...(x.default ? [el("p", { className: "muted", textContent: T("This is the account already in use on this computer ({0}). It keeps its history.", x.email) })] : []));
+    }),
+    el("div", { className: "ideas" }, el("span", { className: "muted", textContent: T("Ideas:") }), ...ideas.filter(n => !taken(n)).map(n =>
+      el("button", { type: "button", textContent: n, onclick: () => {
+        const free = v.find(x => !x.name.trim());
+        if (free) free.name = n; else { v.push(entry()); v[v.length - 1].name = n; }
+        setup.error = "";
+        draw();
+      } }))),
+    el("div", { className: "actions" }, el("button", { type: "button", textContent: T("+ Another account"), onclick: () => { v.push(entry()); setup.error = ""; draw(true); } })),
+    footer(T("Next"), setup.first ? null : closeSetup, T("Cancel")),
+  ];
+}
+function taken(n) { return [...data.profiles, ...setup.entries].some(x => x.name.trim().toLowerCase() === n.toLowerCase()); }
+function entryHead(x, ...rest) {
+  return el("div", { className: "heading" }, icon(x), el("div", {}, el("h2", { textContent: x.name }), ...rest));
+}
+function step2() {
+  return [
+    el("h2", { textContent: T("Email and folders") }),
+    el("p", { className: "muted", textContent: T("Each account sees only its own folders. You can still open all of them. Missing folders are created.") }),
+    ...setup.entries.map((x, i) => {
+      // The suggestion follows the nickname until it is edited by hand.
+      if (x.folders === null || x.folders === x.suggested) x.folders = x.suggested = suggestedFolder(x.name);
+      return el("div", { className: "entry" }, entryHead(x),
+        el("label", {}, T("Email of the Claude account"), el("input", { type: "email", value: x.email, readOnly: x.default, placeholder: T("name@example.com"), oninput: e => { x.email = e.target.value; } })),
+        el("label", {}, T("Folders with its projects, one per line"), el("textarea", { rows: 2, value: x.folders, oninput: e => { x.folders = e.target.value; } })),
+        el("label", { className: "row" }, el("input", { type: "checkbox", checked: x.github, onchange: e => { x.github = e.target.checked; } }),
+          el("span", { textContent: T("Use a GitHub login (gh) separate from the other accounts") })),
+        ...(setup.where === i ? [el("p", { className: "bad", role: "alert", textContent: setup.entryError })] : []));
+    }),
+    footer(T("Create accounts"), () => go(1)),
+  ];
+}
+const signedIn = p => p.signedInAs.toLowerCase() === p.email.toLowerCase();
+function step3() {
+  const mine = data.profiles.filter(p => setup.created.includes(p.id));
+  const all = mine.every(signedIn), next = mine.find(p => !signedIn(p));
+  return [
+    el("h2", { textContent: all ? T("All signed in") : T("Sign in to each account, one at a time") }),
+    el("p", { className: "muted", textContent: T("A terminal opens, then your browser. Before you confirm, check that claude.ai is open on the right account: if not, sign out and back in, or open the link in a private window.") }),
+    ...mine.map(p => {
+      const ok = signedIn(p);
+      return el("div", { className: "entry" }, entryHead(p, el("p", { className: "muted", textContent: p.email }),
+        el("p", { className: "status " + (ok ? "good" : p.signedInAs ? "bad" : ""), textContent: ok ? T("✓ Signed in") : p.signedInAs ? T("You signed in as {0}: try again with the right account", p.signedInAs) : T("Not signed in") })),
+        ...(ok ? [] : [el("div", { className: "actions" }, el("button", { type: "button", className: p === next ? "primary" : "", textContent: T("Sign in to {0}", p.name), onclick: () => run("login", { id: p.id }) }))]));
+    }),
+    all ? footer(T("Next")) : el("div", { className: "footer" }, el("span"), el("button", { textContent: T("I'll do it later") })),
+  ];
+}
+function step4() {
+  const mine = data.profiles.filter(p => setup.created.includes(p.id));
+  return [
+    el("h2", { textContent: T("All set") }),
+    el("p", { className: "muted", textContent: T("From now on open Claude from here, with the button next to the folder. Keep each account's projects in its own folder:") }),
+    ...mine.map(p => el("div", { className: "entry" }, entryHead(p, ...p.folders.map(c => el("p", { className: "muted path", textContent: c }))))),
+    ...(data.vscode === "no" ? [el("div", { className: "entry" }, el("h2", { textContent: T("Do you use Claude in VS Code?") }),
+      el("p", { className: "muted", textContent: T("Connect it: it will use the account that owns the open folder.") }),
+      el("div", { className: "actions" }, el("button", { type: "button", textContent: T("Connect VS Code"), onclick: async () => { await run("vscode", { connect: true }); if (setup) draw(); } })))]
+      : data.vscode === "yes" ? [el("p", { className: "entry good", textContent: T("✓ VS Code connected. Reload its window.") })] : []),
+    footer(T("Go to your accounts")),
+  ];
+}
+function go(step) { Object.assign(setup, { step, error: "", where: -1 }); draw(true); }
+async function advance() {
+  const v = setup.entries;
+  if (setup.step === 1) {
+    const names = [...data.profiles, ...v].map(x => x.name.trim().toLowerCase());
+    setup.error = !v.every(x => x.name.trim()) ? T("Give every account a nickname, or remove the ones you do not need.")
+      : new Set(names).size < names.length ? T("Two accounts have the same nickname: change one.") : "";
+    return setup.error ? draw() : go(2);
+  }
+  if (setup.step === 2) {
+    const first = new Set(data.profiles.map(p => p.id));
+    try {
+      const d = await call("setup", v.map(({ suggested, ...x }) => ({ ...x, folders: x.folders.split("\n") })));
+      setup.created = d.profiles.map(p => p.id).filter(id => !first.has(id));
+      setup.step = 3;
+      show(d);
+      go(3);
+    } catch (e) {
+      if (e.index === undefined) setup.error = e.message;
+      else Object.assign(setup, { error: "", where: e.index, entryError: e.message });
+      draw();
+      const m = $("setup").querySelector(".bad"); if (m) m.scrollIntoView({ block: "center" });
+    }
+    return;
+  }
+  if (setup.step === 3) return go(4);
+  closeSetup();
+}
+$("edit-form").onsubmit = async ev => {
+  ev.preventDefault();
+  const f = ev.target.elements;
+  try {
+    const d = await call("save", { id: editing.id, name: f.name.value, email: f.email.value,
+      color: f.color.value, folders: f.folders.value.split("\n"), github: f.github.checked });
+    $("editor").close();
+    show(d);
+  } catch (e) { $("error").textContent = e.message; }
+};
+const root = document.documentElement;
+for (const r of $("theme").querySelectorAll("input")) {
+  r.checked = r.value === root.dataset.theme;
+  r.onchange = () => { root.dataset.theme = r.value; call("prefs", { theme: r.value }).catch(e => warn(e.message)); };
+}
+$("language").value = root.dataset.choice;
+$("language").onchange = async e => {
+  try { await call("prefs", { language: e.target.value }); location.reload(); } catch (x) { warn(x.message); }
+};
+$("add").onclick = startSetup;
+$("cancel").onclick = () => $("editor").close();
+$("keep").onclick = () => $("confirm").close();
+$("remove").onclick = () => { $("confirm").close(); run("remove", { id: toRemove }); };
+// Back on the window, for example after signing in, the page refreshes by itself.
+addEventListener("focus", () => run("profiles"));
+// While signing in, the page also refreshes without coming back to the window.
+let busy = false;
+setInterval(async () => {
+  if (!setup || setup.step !== 3 || busy) return;
+  busy = true;
+  await run("profiles");
+  busy = false;
+}, 3000);
+enter().then(() => {
+  if (code) new EventSource("/alive?c=" + code);
+  run("profiles");
+});
+</script>
+</body>
+</html>

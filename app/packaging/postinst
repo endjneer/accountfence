@@ -1,6 +1,6 @@
 #!/bin/sh
 set -e
-# Il profilo AppArmor serve solo dove Ubuntu limita gli user namespace; altrove non verrebbe capito.
+# The AppArmor profile is needed only where Ubuntu restricts user namespaces; elsewhere it would not parse.
 if [ "$1" = configure ] && [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
   install -m 644 /usr/share/accountfence/apparmor /etc/apparmor.d/accountfence
   apparmor_parser -r /etc/apparmor.d/accountfence || echo "accountfence: profilo AppArmor non caricato, riavvia il computer" >&2

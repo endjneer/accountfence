@@ -1,20 +1,20 @@
-# Prove dell'app su macchine vere. I minuti su Mac contano 10 volte.
-name: Prove
+# Checks of the app on real machines. Minutes on macOS cost 10 times as much.
+name: Checks
 on:
   workflow_dispatch:
   push:
-    paths: ["app/**.go", "app/go.mod", "app/.golangci.yml", "app/pagina.html", "app/packaging/**", "app/build.sh", ".gitattributes", ".github/workflows/app.yml"]
-  # Le proposte da altri repository non fanno partire "push".
+    paths: ["app/**.go", "app/go.mod", "app/.golangci.yml", "app/page.html", "app/packaging/**", "app/build.sh", ".gitattributes", ".github/workflows/app.yml"]
+  # Pull requests from other repositories do not trigger "push".
   pull_request:
-    paths: ["app/**.go", "app/go.mod", "app/.golangci.yml", "app/pagina.html", "app/packaging/**", "app/build.sh", ".gitattributes", ".github/workflows/app.yml"]
+    paths: ["app/**.go", "app/go.mod", "app/.golangci.yml", "app/page.html", "app/packaging/**", "app/build.sh", ".gitattributes", ".github/workflows/app.yml"]
 permissions:
   contents: read
 concurrency:
-  group: prove-${{ github.ref }}
+  group: checks-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  qualita:
-    # Un ramo di questo repository è già provato da "push": così non si prova due volte.
+  quality:
+    # A branch of this repository is already checked by "push": this avoids checking it twice.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -25,14 +25,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: { go-version: stable, cache: false }
-      - name: Formato
+      - name: Format
         run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
-      - name: go vet per i tre sistemi
+      - name: go vet for the three systems
         run: for s in linux darwin windows; do GOOS=$s go vet . || exit 1; done
-      - name: Prove con il controllo degli accessi concorrenti
+      - name: Tests with the race detector
         run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap && go test -race .
-      - name: Prova a caso dell'editor di settings.json
-        run: go test -run '^$' -fuzz FuzzImpostaChiave -fuzztime 20s .
+      - name: Fuzz the settings.json editor
+        run: go test -run '^$' -fuzz FuzzSetKey -fuzztime 20s .
       - uses: golangci/golangci-lint-action@v8
         with: { version: v2.14, working-directory: app }
 
@@ -41,8 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # "[solo windows]" nel messaggio di commit evita di consumare minuti Mac.
-        os: ${{ fromJSON(contains(github.event.head_commit.message, '[solo windows]') && '["windows-latest"]' || '["ubuntu-24.04","macos-latest","windows-latest"]') }}
+        # "[windows only]" in the commit message avoids spending macOS minutes.
+        os: ${{ fromJSON(contains(github.event.head_commit.message, '[windows only]') && '["windows-latest"]' || '["ubuntu-24.04","macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     defaults:
@@ -53,29 +53,29 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version: stable, cache: false }
       - run: npm install -g @anthropic-ai/claude-code
-      - name: Pacchetti
+      - name: Packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq nsis bubblewrap
           app/build.sh && sudo apt-get install -y ./app/dist/*_amd64.deb
       - run: go test -v .
         working-directory: app
-      - name: Prova su Linux
+      - name: End to end on Linux
         if: runner.os == 'Linux'
-        run: bash app/packaging/prova.sh accountfence accountfence-vscode
-      - name: Prova su Mac
+        run: bash app/packaging/e2e.sh accountfence accountfence-vscode
+      - name: End to end on macOS
         if: runner.os == 'macOS'
         run: |
           cd app && mkdir m
           GOARCH=arm64 go build -o m/accountfence-arm64 . && GOARCH=amd64 go build -o m/accountfence-amd64 .
-          sed 's/VERSIONE/0/' packaging/Info.plist > m/Info.plist
-          cp packaging/icona.icns packaging/install-mac.sh m/
+          sed 's/VERSION/0/' packaging/Info.plist > m/Info.plist
+          cp packaging/icon.icns packaging/install-mac.sh m/
           bash m/install-mac.sh
           A="$HOME/Applications/AccountFence.app/Contents/MacOS"
-          bash packaging/prova.sh "$HOME/.local/bin/accountfence" "$A/accountfence-vscode"
-      - name: Prova su Windows
+          bash packaging/e2e.sh "$HOME/.local/bin/accountfence" "$A/accountfence-vscode"
+      - name: End to end on Windows
         if: runner.os == 'Windows'
         run: |
           cd app && mkdir w
           go build -o w/accountfence.exe . && cp w/accountfence.exe w/accountfence-vscode.exe
-          bash packaging/prova.sh "$PWD/w/accountfence.exe" "$PWD/w/accountfence-vscode.exe"
+          bash packaging/e2e.sh "$PWD/w/accountfence.exe" "$PWD/w/accountfence-vscode.exe"

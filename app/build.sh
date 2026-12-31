@@ -1,26 +1,26 @@
 #!/bin/bash
-# Crea in app/dist: .deb e .tar.gz per Linux (amd64, arm64), .tar.gz per Mac e Setup per Windows.
-# Servono go, dpkg-deb e makensis (apt install nsis).
+# Writes to app/dist: .deb and .tar.gz for Linux (amd64, arm64), .tar.gz for macOS, Setup for Windows.
+# Needs go, dpkg-deb and makensis (apt install nsis).
 set -euo pipefail
 cd "$(dirname "$0")"
-# La versione vera la decide chi pubblica (workflow Release); senza, è una prova locale.
+# The real version is chosen at release time (Release workflow); without one this is a local build.
 V="${1:-0.0.0}"
 export CGO_ENABLED=0
-lavoro="$(mktemp -d)"
-trap 'rm -rf "$lavoro"' EXIT
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 mkdir -p dist
-compila() { GOOS="$1" GOARCH="$2" go build -trimpath -ldflags "-s -w -X main.versione=$V $4" -o "$3" .; }
+build() { GOOS="$1" GOARCH="$2" go build -trimpath -ldflags "-s -w -X main.version=$V $4" -o "$3" .; }
 
 go test .
 for arch in amd64 arm64; do
-  t="$lavoro/accountfence-$V-linux-$arch"
+  t="$work/accountfence-$V-linux-$arch"
   mkdir -p "$t"
-  compila linux "$arch" "$t/accountfence" ""
+  build linux "$arch" "$t/accountfence" ""
   cp packaging/accountfence.desktop packaging/accountfence.svg packaging/install.sh ../README.md ../README.it.md ../LICENSE font/OFL.txt "$t/"
   chmod 755 "$t/install.sh"
-  tar -C "$lavoro" --owner=0 --group=0 -czf "dist/$(basename "$t").tar.gz" "$(basename "$t")"
+  tar -C "$work" --owner=0 --group=0 -czf "dist/$(basename "$t").tar.gz" "$(basename "$t")"
 
-  d="$lavoro/deb-$arch"
+  d="$work/deb-$arch"
   install -D -m 755 "$t/accountfence" "$d/usr/bin/accountfence"
   ln -s accountfence "$d/usr/bin/accountfence-vscode"
   install -D -m 644 packaging/accountfence.desktop "$d/usr/share/applications/accountfence.desktop"
@@ -30,7 +30,7 @@ for arch in amd64 arm64; do
   install -D -m 644 packaging/apparmor "$d/usr/share/accountfence/apparmor"
   install -D -m 755 packaging/postinst "$d/DEBIAN/postinst"
   install -D -m 755 packaging/prerm "$d/DEBIAN/prerm"
-  cat > "$d/DEBIAN/control" <<FINE
+  cat > "$d/DEBIAN/control" <<END
 Package: accountfence
 Version: $V
 Architecture: $arch
@@ -40,23 +40,23 @@ Section: devel
 Priority: optional
 Description: Several Claude Code accounts on one computer, kept apart
  Each profile has its own login, history and folders, hidden from the others.
-FINE
+END
   dpkg-deb --root-owner-group -b "$d" "dist/accountfence_${V}_$arch.deb" >/dev/null
 done
 
-m="$lavoro/accountfence-$V-mac"
+m="$work/accountfence-$V-mac"
 mkdir -p "$m"
-for arch in amd64 arm64; do compila darwin "$arch" "$m/accountfence-$arch" ""; done
-sed "s/VERSIONE/$V/" packaging/Info.plist > "$m/Info.plist"
-cp packaging/icona.icns packaging/install-mac.sh ../README.md ../README.it.md ../LICENSE font/OFL.txt "$m/"
-tar -C "$lavoro" --owner=0 --group=0 -czf "dist/$(basename "$m").tar.gz" "$(basename "$m")"
+for arch in amd64 arm64; do build darwin "$arch" "$m/accountfence-$arch" ""; done
+sed "s/VERSION/$V/" packaging/Info.plist > "$m/Info.plist"
+cp packaging/icon.icns packaging/install-mac.sh ../README.md ../README.it.md ../LICENSE font/OFL.txt "$m/"
+tar -C "$work" --owner=0 --group=0 -czf "dist/$(basename "$m").tar.gz" "$(basename "$m")"
 
-w="$lavoro/win"
+w="$work/win"
 mkdir -p "$w"
-compila windows amd64 "$w/accountfence.exe" ""
-# Stesso programma senza finestra nera. I nomi differiscono per il trattino, non solo per le maiuscole.
-compila windows amd64 "$w/AccountFenceApp.exe" "-H windowsgui"
+build windows amd64 "$w/accountfence.exe" ""
+# Same program without the black console window. The names differ by more than letter case.
+build windows amd64 "$w/AccountFenceApp.exe" "-H windowsgui"
 cp "$w/accountfence.exe" "$w/accountfence-vscode.exe"
 cp font/OFL.txt "$w/OFL.txt"; cp ../LICENSE "$w/LICENSE.txt"
-makensis -V2 -INPUTCHARSET UTF8 "-DVERSIONE=$V" "-DSRC=$w" "-DOUT=$PWD/dist/AccountFence-$V-Setup.exe" packaging/windows.nsi
+makensis -V2 -INPUTCHARSET UTF8 "-DVERSION=$V" "-DSRC=$w" "-DOUT=$PWD/dist/AccountFence-$V-Setup.exe" packaging/windows.nsi
 ls -lh dist

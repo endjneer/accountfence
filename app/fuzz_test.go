@@ -7,41 +7,41 @@ import (
 	"testing"
 )
 
-// FuzzImpostaChiave: qualunque sia il file, impostaChiave non deve andare in errore fatale; se
-// accetta il file, un JSON valido resta tale, rimettere lo stesso valore non cambia più nulla e togliere la chiave la toglie.
-func FuzzImpostaChiave(f *testing.F) {
+// FuzzSetKey: whatever the file, setKey must not crash; if it accepts the file, a valid JSON
+// stays valid, setting the same value again changes nothing more, and removing the key removes it.
+func FuzzSetKey(f *testing.F) {
 	for _, s := range []string{"", "{}", "\ufeff{ }", `{"a": 1}`, `{"a": 1,}`, "{\n  // nota\n  \"a\": [1, {\"b\": \"}\"}], /* x */ \"c\": null\n}",
 		`{"claudeCode.claudeProcessWrapper": "/x"}`, `{"a":1,"claudeCode.claudeProcessWrapper":"/x"}`, `{"a"`, `[1]`, `{"a":}`, `{"a":"\`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		con, err := impostaChiave(s, chiaveVSCode, "/bin/x")
+		with, err := setKey(s, vscodeKey, "/bin/x")
 		if err != nil {
 			return
 		}
-		// Un file JSON valido resta valido e cambia solo quella chiave.
-		var prima, dopo map[string]any
-		if json.Unmarshal([]byte(s), &prima) == nil && prima != nil {
-			if err := json.Unmarshal([]byte(con), &dopo); err != nil {
-				t.Fatalf("JSON rovinato: %q -> %q: %v", s, con, err)
+		// A valid JSON file stays valid and only that key changes.
+		var before, after map[string]any
+		if json.Unmarshal([]byte(s), &before) == nil && before != nil {
+			if err := json.Unmarshal([]byte(with), &after); err != nil {
+				t.Fatalf("JSON broken: %q -> %q: %v", s, with, err)
 			}
-			prima[chiaveVSCode] = "/bin/x"
-			if !reflect.DeepEqual(prima, dopo) {
-				t.Fatalf("altre chiavi cambiate: %q -> %q", s, con)
+			before[vscodeKey] = "/bin/x"
+			if !reflect.DeepEqual(before, after) {
+				t.Fatalf("other keys changed: %q -> %q", s, with)
 			}
 		}
-		if !strings.Contains(con, `"/bin/x"`) {
-			t.Fatalf("valore non scritto: %q -> %q", s, con)
+		if !strings.Contains(with, `"/bin/x"`) {
+			t.Fatalf("value not written: %q -> %q", s, with)
 		}
-		if di, err := impostaChiave(con, chiaveVSCode, "/bin/x"); err != nil || di != con {
-			t.Fatalf("non stabile: %q -> %q -> %q (%v)", s, con, di, err)
+		if again, err := setKey(with, vscodeKey, "/bin/x"); err != nil || again != with {
+			t.Fatalf("not stable: %q -> %q -> %q (%v)", s, with, again, err)
 		}
-		senza, err := impostaChiave(con, chiaveVSCode, "")
+		without, err := setKey(with, vscodeKey, "")
 		if err != nil {
-			t.Fatalf("non si toglie: %q -> %q: %v", s, con, err)
+			t.Fatalf("cannot be removed: %q -> %q: %v", s, with, err)
 		}
-		if di, err := impostaChiave(senza, chiaveVSCode, ""); err != nil || di != senza {
-			t.Fatalf("togliere due volte cambia: %q -> %q -> %q (%v)", con, senza, di, err)
+		if again, err := setKey(without, vscodeKey, ""); err != nil || again != without {
+			t.Fatalf("removing twice changes it: %q -> %q -> %q (%v)", with, without, again, err)
 		}
 	})
 }

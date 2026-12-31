@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installa per il solo utente corrente, senza sudo. Per Ubuntu e Debian è meglio il pacchetto .deb.
+# Installs for the current user only, without sudo. On Ubuntu and Debian prefer the .deb package.
 set -eu
 cd "$(dirname "$0")"
 command -v bwrap >/dev/null || echo "Warning: install bubblewrap too (dnf, pacman, zypper... install bubblewrap)."

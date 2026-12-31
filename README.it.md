@@ -135,7 +135,7 @@ casuale; chiusa la pagina, il programma termina.
 `app/build.sh VERSIONE` esegue i test e crea i pacchetti in `app/dist/` (servono `go`, `dpkg-deb`,
 `makensis`). Le prove in `.github/workflows/app.yml` girano su Mac, Windows e Ubuntu veri, con Claude Code
 ma senza login. Per pubblicare una versione avvia **Release** dalla pagina Actions: crea i pacchetti e li allega.
-La mappa del codice e un glossario dei suoi nomi sono in [CONTRIBUTING.md](CONTRIBUTING.md) (in inglese).
+La mappa del codice è in [CONTRIBUTING.md](CONTRIBUTING.md) (in inglese).
 
 ## Licenza
 

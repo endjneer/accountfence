@@ -1,4 +1,4 @@
-# Crea i pacchetti dal codice di main e li pubblica in una Release. Si avvia a mano:
+# Builds the packages from main and publishes them in a Release. Started by hand:
 # Actions > Release > Run workflow.
 name: Release
 on:
