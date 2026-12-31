@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -78,6 +79,38 @@ func (a Ambiente) carica() (Registro, error) {
 }
 
 func (a Ambiente) salva(r Registro) error { return scriviJSON(a.registro(), r) }
+
+// modifica legge il registro, lo fa cambiare a f e lo salva, senza che nel frattempo lo cambi un
+// altro AccountFence: finestra e riga di comando possono essere aperte insieme. Se f dà errore non
+// si salva niente. Chi legge soltanto non aspetta: il file viene sempre sostituito intero.
+func (a Ambiente) modifica(f func(*Registro) error) error {
+	if err := os.MkdirAll(a.Conf, 0o700); err != nil {
+		return err
+	}
+	// Il blocco sta su un file a parte, perché quello del registro viene sostituito a ogni modifica.
+	// Lo toglie il sistema quando il file si chiude, anche se il programma viene interrotto.
+	blocco, err := os.OpenFile(filepath.Join(a.Conf, "profili.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = blocco.Close() }()
+	for inizio := time.Now(); !bloccaFile(blocco); time.Sleep(20 * time.Millisecond) {
+		if time.Since(inizio) > attesaBlocco {
+			return errf("un altro AccountFence sta modificando i profili: riprova fra poco")
+		}
+	}
+	r, err := a.carica()
+	if err != nil {
+		return err
+	}
+	if err := f(&r); err != nil {
+		return err
+	}
+	return a.salva(r)
+}
+
+// attesaBlocco: una modifica dura pochi millisecondi, anche quando crea delle cartelle.
+var attesaBlocco = 10 * time.Second
 
 func scriviJSON(path string, v any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -250,10 +283,16 @@ func (a Ambiente) cartellaLibera(r Registro, id, c string) error {
 
 // imposta crea (id vuoto) o modifica un profilo e lo restituisce.
 func (a Ambiente) imposta(p Profilo) (Profilo, error) {
-	r, err := a.carica()
-	if err != nil {
-		return p, err
-	}
+	err := a.modifica(func(r *Registro) (err error) {
+		p, err = a.applica(r, p)
+		return err
+	})
+	return p, err
+}
+
+// applica fa a r la modifica di imposta, senza salvare.
+func (a Ambiente) applica(r *Registro, p Profilo) (Profilo, error) {
+	var err error
 	p.Nome, p.Email = strings.TrimSpace(p.Nome), strings.TrimSpace(p.Email)
 	// Nome ed email finiscono nel terminale (status line, messaggi): niente caratteri di controllo.
 	if p.Nome == "" || utf8.RuneCountInString(p.Nome) > 40 || strings.ContainsFunc(p.Nome, unicode.IsControl) {
@@ -273,7 +312,7 @@ func (a Ambiente) imposta(p Profilo) (Profilo, error) {
 		// Cambiare la cartella di configurazione scollegherebbe la cronologia.
 		p.ID, p.Predefinito = r.Profili[pos].ID, r.Profili[pos].Predefinito
 	} else {
-		p.ID = a.nuovoID(r, p.Nome)
+		p.ID = a.nuovoID(*r, p.Nome)
 	}
 	for i, x := range r.Profili {
 		if i == pos {
@@ -291,7 +330,7 @@ func (a Ambiente) imposta(p Profilo) (Profilo, error) {
 		if strings.TrimSpace(c) == "" {
 			continue
 		}
-		v, err := a.controllaCartella(r, p.ID, c)
+		v, err := a.controllaCartella(*r, p.ID, c)
 		if err != nil {
 			return p, err
 		}
@@ -315,7 +354,7 @@ func (a Ambiente) imposta(p Profilo) (Profilo, error) {
 	} else {
 		r.Profili = append(r.Profili, p)
 	}
-	return p, a.salva(r)
+	return p, nil
 }
 
 // impostaTutti crea i profili della procedura guidata: tutti o nessuno. In caso di errore dice quale
@@ -324,50 +363,47 @@ func (a Ambiente) impostaTutti(nuovi []Profilo) (int, error) {
 	if len(nuovi) == 0 {
 		return 0, errf("serve almeno un account")
 	}
-	prima, err := a.carica()
-	if err != nil {
-		return 0, err
-	}
-	var creati []Profilo
-	for i, p := range nuovi {
-		p.ID = ""
-		for _, x := range creati {
-			// Un'email uguale è quasi sempre una svista: due profili, stesso account.
-			if err == nil && strings.EqualFold(strings.TrimSpace(p.Email), x.Email) {
-				err = errf("%s è già l'email di %s", x.Email, x.Nome)
-			}
-		}
-		if err == nil {
-			p, err = a.imposta(p)
-		}
-		if err != nil {
+	indice := 0
+	err := a.modifica(func(r *Registro) error {
+		var creati []Profilo
+		for i, p := range nuovi {
+			var err error
+			p.ID = ""
 			for _, x := range creati {
-				if !x.Predefinito {
-					_ = os.Remove(a.configDir(x)) // riesce solo se è ancora vuota
+				// Un'email uguale è quasi sempre una svista: due profili, stesso account.
+				if err == nil && strings.EqualFold(strings.TrimSpace(p.Email), x.Email) {
+					err = errf("%s è già l'email di %s", x.Email, x.Nome)
 				}
 			}
-			if e := a.salva(prima); e != nil {
-				return i, e
+			if err == nil {
+				p, err = a.applica(r, p)
 			}
-			return i, err
+			if err != nil {
+				for _, x := range creati {
+					if !x.Predefinito {
+						_ = os.Remove(a.configDir(x)) // riesce solo se è ancora vuota
+					}
+				}
+				indice = i
+				return err // il registro non viene salvato
+			}
+			creati = append(creati, p)
 		}
-		creati = append(creati, p)
-	}
-	return 0, nil
+		return nil
+	})
+	return indice, err
 }
 
 // togli cancella il profilo dall'elenco. Cronologia, login e progetti restano sul disco.
 func (a Ambiente) togli(id string) error {
-	r, err := a.carica()
-	if err != nil {
-		return err
-	}
-	i, err := r.trova(id)
-	if err != nil {
-		return err
-	}
-	r.Profili = append(r.Profili[:i], r.Profili[i+1:]...)
-	return a.salva(r)
+	return a.modifica(func(r *Registro) error {
+		i, err := r.trova(id)
+		if err != nil {
+			return err
+		}
+		r.Profili = append(r.Profili[:i], r.Profili[i+1:]...)
+		return nil
+	})
 }
 
 // vietati elenca ciò che il profilo non deve vedere: cartelle e configurazione degli altri account.
