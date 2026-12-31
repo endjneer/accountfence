@@ -265,6 +265,8 @@ func TestImpostaTutti(t *testing.T) {
 		{[]Profilo{n("a", "a@b.it", "~/a"), n("A", "c@b.it", "~/b")}, 1},
 		{[]Profilo{n("a", "a@b.it", "~/a"), n("b", "A@B.it", "~/b")}, 1},
 		{[]Profilo{n("a", "a@b.it", "~/a"), n("b", "c@b.it", "~/a/b")}, 1},
+		// L'email di un profilo che c'era già.
+		{[]Profilo{n("a", "Vecchio@esempio.it", "~/a")}, 0},
 	} {
 		i, err := a.impostaTutti(c.nuovi)
 		if r, _ := a.carica(); err == nil || i != c.indice || len(r.Profili) != 1 {
@@ -274,8 +276,13 @@ func TestImpostaTutti(t *testing.T) {
 	if _, err := a.impostaTutti([]Profilo{n("a", "a@b.it", "~/a"), n("b", "c@b.it", "~/b"), n("c", "d@b.it", "~/c")}); err != nil {
 		t.Error(err)
 	}
-	if r, _ := a.carica(); len(r.Profili) != 4 || r.Profili[1].ID != "a" {
+	r, _ := a.carica()
+	if len(r.Profili) != 4 || r.Profili[1].ID != "a" {
 		t.Error(r)
+	}
+	// Modificare un profilo senza cambiargli l'email resta possibile.
+	if _, err := a.imposta(r.Profili[1]); err != nil {
+		t.Error(err)
 	}
 }
 

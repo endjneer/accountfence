@@ -3,7 +3,8 @@
 # Servono go, dpkg-deb e makensis (apt install nsis).
 set -euo pipefail
 cd "$(dirname "$0")"
-V="${1:-0.6.1}"
+# La versione vera la decide chi pubblica (workflow Release); senza, è una prova locale.
+V="${1:-0.0.0}"
 export CGO_ENABLED=0
 lavoro="$(mktemp -d)"
 trap 'rm -rf "$lavoro"' EXIT
@@ -33,7 +34,7 @@ for arch in amd64 arm64; do
 Package: accountfence
 Version: $V
 Architecture: $arch
-Maintainer: AccountFence <noreply@example.com>
+Maintainer: AccountFence <contact@accountfence.dev>
 Depends: bubblewrap
 Section: devel
 Priority: optional

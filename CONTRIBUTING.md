@@ -60,4 +60,5 @@ golangci-lint run               # optional locally, required by the checks
 
 AccountFence protects against mistakes, not against a program that is trying to get around it (see the
 README). If you find a way for one account to read another's files that falls outside the limits listed
-there, please report it privately with GitHub's "Report a vulnerability" rather than in a public issue.
+there, please report it privately with GitHub's "Report a vulnerability", or write to
+contact@accountfence.dev, rather than opening a public issue.

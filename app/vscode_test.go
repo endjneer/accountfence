@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestImpostaChiave(t *testing.T) {
@@ -58,6 +59,22 @@ func TestSettingsUniti(t *testing.T) {
 	}
 	if _, err := a.impostazioni(r, p, "{rotto"); err == nil {
 		t.Error("impostazioni rotte accettate")
+	}
+	// I file di un singolo avvio non restano per sempre; registro e file fissi non si toccano.
+	vecchio, fisso := filepath.Join(a.Conf, "claude-uno-0123456789ab.json"), filepath.Join(a.Conf, "claude-uno.json")
+	scrivi(t, vecchio, "{}")
+	scrivi(t, fisso, "{}")
+	un := time.Now().Add(-40 * 24 * time.Hour)
+	for _, x := range []string{vecchio, fisso, a.registro()} {
+		if err := os.Chtimes(x, un, un); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.impostazioni(r, p, v); err != nil {
+		t.Fatal(err)
+	}
+	if esiste(vecchio) || !esiste(fisso) || !esiste(a.registro()) || !esiste(f) {
+		t.Error("pulizia sbagliata")
 	}
 }
 
