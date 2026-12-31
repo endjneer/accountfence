@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -172,6 +173,46 @@ func (a Environment) vscodeFiles() []string {
 		}
 	}
 	return f
+}
+
+// openVSCode opens a folder in the first editor found, only if it is connected: otherwise Claude
+// would start there with the wrong account.
+func (a Environment) openVSCode(dir string) error {
+	if a.vscodeStatus() != "yes" {
+		return errf("connect VS Code first")
+	}
+	if !exists(dir) {
+		return errf("the folder does not exist")
+	}
+	for _, e := range []struct{ mac, linux, windows string }{
+		{"Visual Studio Code", "code", `Microsoft VS Code\Code.exe`},
+		{"Visual Studio Code - Insiders", "code-insiders", `Microsoft VS Code Insiders\Code - Insiders.exe`},
+		{"VSCodium", "codium", `VSCodium\VSCodium.exe`},
+		{"Cursor", "cursor", `cursor\Cursor.exe`},
+	} {
+		switch runtime.GOOS {
+		case "darwin":
+			if exec.Command("/usr/bin/open", "-a", e.mac, dir).Run() == nil {
+				return nil
+			}
+		case "windows":
+			for _, base := range []string{filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs"), os.Getenv("ProgramFiles")} {
+				if exe := filepath.Join(base, e.windows); exists(exe) {
+					return exec.Command(exe, dir).Start()
+				}
+			}
+		default:
+			if exe, err := exec.LookPath(e.linux); err == nil {
+				c := exec.Command(exe, dir)
+				if err := c.Start(); err != nil {
+					return err
+				}
+				go func() { _ = c.Wait() }() // only to avoid leaving a zombie process
+				return nil
+			}
+		}
+	}
+	return errf("VS Code not found: open it yourself, then File > Open Folder > %s", dir)
 }
 
 func wrapper() (string, error) {

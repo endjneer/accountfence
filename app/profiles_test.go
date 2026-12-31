@@ -204,6 +204,27 @@ func TestServer(t *testing.T) {
 	if ask("127.0.0.1:1", s.code, "POST", "/api/open", `{"id":"uno","index":5}`) != 400 || seen != nil {
 		t.Error("nonexistent folder accepted")
 	}
+	order := func() (ids string) {
+		r, _ := s.a.load()
+		for _, p := range r.Profiles {
+			ids += p.ID + " "
+		}
+		return ids
+	}
+	if ask("127.0.0.1:1", s.code, "POST", "/api/order", `{"ids":["due-tre","uno"]}`) != 200 || order() != "due-tre uno " {
+		t.Error(order())
+	}
+	for _, bad := range []string{`["uno"]`, `["uno","uno"]`, `["uno","due-tre","x"]`} {
+		if ask("127.0.0.1:1", s.code, "POST", "/api/order", `{"ids":`+bad+`}`) != 400 || order() != "due-tre uno " {
+			t.Errorf("order accepted: %s", bad)
+		}
+	}
+	edited := ""
+	s.edit = func(dir string) error { edited = dir; return nil }
+	ask("127.0.0.1:1", s.code, "POST", "/api/edit", `{"id":"uno","index":0}`)
+	if filepath.Base(edited) != "x" {
+		t.Error(edited)
+	}
 	if c := ask("127.0.0.1:1", s.code, "POST", "/api/prefs", `{"theme":"dark"}`); c != http.StatusOK {
 		t.Error(c)
 	}

@@ -36,6 +36,7 @@ type server struct {
 	closeOnce sync.Once
 	timer     *time.Timer
 	open      func(...string) error
+	edit      func(string) error
 }
 
 type view struct {
@@ -141,6 +142,19 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			return
 		}
 		s.list(w)
+	case "POST /api/order":
+		var d struct {
+			IDs []string `json:"ids"`
+		}
+		err := json.NewDecoder(http.MaxBytesReader(w, q.Body, 1<<16)).Decode(&d)
+		if err == nil {
+			err = s.a.reorder(d.IDs)
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		s.list(w)
 	case "POST /api/prefs":
 		var d struct {
 			Theme    *string `json:"theme"`
@@ -180,7 +194,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			return
 		}
 		s.list(w)
-	case "POST /api/remove", "POST /api/login", "POST /api/open":
+	case "POST /api/remove", "POST /api/login", "POST /api/open", "POST /api/edit":
 		var d struct {
 			ID    string `json:"id"`
 			Index int    `json:"index"`
@@ -205,9 +219,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 				err = s.a.remove(p.ID)
 			case "/api/login":
 				err = s.open("login", p.ID)
-			case "/api/open":
+			case "/api/open", "/api/edit":
 				if d.Index < 0 || d.Index >= len(p.Folders) {
 					err = errf("the folder does not exist")
+				} else if q.URL.Path == "/api/edit" {
+					err = s.edit(p.Folders[d.Index])
 				} else {
 					err = s.open("open", "--index", fmt.Sprint(d.Index), p.ID)
 				}
@@ -259,7 +275,7 @@ func (s *server) list(w http.ResponseWriter) {
 		}
 	}
 	wg.Wait()
-	d := map[string]any{"profiles": views, "os": runtime.GOOS, "home": s.a.Home, "warning": "", "existing": "", "vscode": s.a.vscodeStatus()}
+	d := map[string]any{"profiles": views, "version": version, "os": runtime.GOOS, "home": s.a.Home, "warning": "", "existing": "", "vscode": s.a.vscodeStatus()}
 	if _, err := findClaude(s.a.Home); err != nil {
 		d["warning"] = err.Error()
 	} else if err := checkSandbox(); err != nil {
@@ -295,7 +311,7 @@ func newServer(a Environment, host string) *server {
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
-	s := &server{a: a, token: hex.EncodeToString(b[:24]), code: hex.EncodeToString(b[24:]), host: host, done: make(chan struct{}), open: openTerminal}
+	s := &server{a: a, token: hex.EncodeToString(b[:24]), code: hex.EncodeToString(b[24:]), host: host, done: make(chan struct{}), open: openTerminal, edit: a.openVSCode}
 	s.timer = time.AfterFunc(2*time.Minute, func() { s.closeOnce.Do(func() { close(s.done) }) })
 	return s
 }

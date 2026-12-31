@@ -11,6 +11,7 @@ struct Profile: Decodable {
 
 struct Listing: Decodable {
     var language = "en"
+    var vscode = "" // "yes" when connected
     var profiles: [Profile] = []
 }
 
@@ -18,8 +19,11 @@ let program = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/accou
 let italian = [
     "Open AccountFence": "Apri AccountFence",
     "No accounts yet": "Ancora nessun account",
-    "Open at login": "Apri all'accensione",
+    "Open Claude": "Apri Claude",
+    "Open in VS Code": "Apri in VS Code",
+    "Open at login": "Apri all'avvio",
     "Quit AccountFence": "Esci da AccountFence",
+    "Settings…": "Impostazioni…",
     "Hide AccountFence": "Nascondi AccountFence",
     "About AccountFence": "Informazioni su AccountFence",
     "Edit": "Modifica", "Undo": "Annulla", "Redo": "Ripristina", "Cut": "Taglia", "Copy": "Copia",
@@ -75,11 +79,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if let l = try? JSONDecoder().decode(Listing.self, from: data) { listing = l }
     }
 
-    @objc func openClaude(_ sender: NSMenuItem) {
+    @objc func run(_ sender: NSMenuItem) {
         guard let args = sender.representedObject as? [String] else { return }
         let p = Process()
         p.executableURL = program
-        p.arguments = ["--terminal", "open", "--index"] + args
+        p.arguments = args
         try? p.run()
     }
 
@@ -125,20 +129,26 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         menu.removeAllItems()
         if listing.profiles.isEmpty { menu.addItem(withTitle: t("No accounts yet"), action: nil, keyEquivalent: "") }
         for p in listing.profiles {
-            let entries = p.folders.enumerated().map { i, folder -> NSMenuItem in
-                let e = NSMenuItem(title: (folder as NSString).abbreviatingWithTildeInPath, action: #selector(openClaude), keyEquivalent: "")
-                e.target = self
-                e.representedObject = [String(i), p.id]
-                return e
-            }
-            // With one folder the account opens it directly; with more, they are in a submenu.
-            let e = entries.count == 1 ? entries[0] : NSMenuItem(title: p.name, action: nil, keyEquivalent: "")
-            if entries.count == 1 { e.toolTip = e.title }
-            e.title = p.name
+            let e = NSMenuItem(title: p.name, action: nil, keyEquivalent: "")
             e.image = dot(p.color)
-            if entries.count > 1 {
-                e.submenu = NSMenu()
-                entries.forEach { e.submenu?.addItem($0) }
+            func entry(_ e: NSMenuItem, _ args: [String]) {
+                e.action = #selector(run)
+                e.target = self
+                e.representedObject = args
+            }
+            if p.folders.count == 1 && listing.vscode != "yes" { // only one thing to do: no submenu
+                entry(e, ["--terminal", "open", "--index", "0", p.id])
+            } else {
+                let sub = NSMenu()
+                for (i, folder) in p.folders.enumerated() {
+                    if i > 0 { sub.addItem(.separator()) }
+                    sub.addItem(withTitle: (folder as NSString).abbreviatingWithTildeInPath, action: nil, keyEquivalent: "")
+                    entry(sub.addItem(withTitle: t("Open Claude"), action: nil, keyEquivalent: ""), ["--terminal", "open", "--index", String(i), p.id])
+                    if listing.vscode == "yes" {
+                        entry(sub.addItem(withTitle: t("Open in VS Code"), action: nil, keyEquivalent: ""), ["vscode", "open", p.id, String(i)])
+                    }
+                }
+                e.submenu = sub
             }
             menu.addItem(e)
         }
@@ -160,12 +170,39 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     @objc func toggleLogin() {
         guard #available(macOS 13, *) else { return }
+        setLogin(SMAppService.mainApp.status != .enabled)
+        tellLogin()
+    }
+
+    func setLogin(_ on: Bool) {
+        guard #available(macOS 13, *) else { return }
+        let service = SMAppService.mainApp
         do {
-            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
+            if on { try service.register() } else { try service.unregister() }
         } catch {
+            // Turned off by the user in System Settings: only there it can be allowed again.
+            if service.status == .requiresApproval { return SMAppService.openSystemSettingsLoginItems() }
             NSApp.activate(ignoringOtherApps: true)
             NSAlert(error: error).runModal()
         }
+    }
+
+    // The settings in the page show the same choice as the menu.
+    func tellLogin() {
+        var state = ""
+        if #available(macOS 13, *) {
+            switch SMAppService.mainApp.status {
+            case .enabled: state = "on"
+            case .requiresApproval: state = "blocked"
+            default: state = "off"
+            }
+        }
+        (window?.contentView as? WKWebView)?.evaluateJavaScript("loginState('\(state)')")
+    }
+
+    @objc func showSettings() {
+        showWindow()
+        (window?.contentView as? WKWebView)?.evaluateJavaScript("openSettings()")
     }
 
     // Without these menus the window would not have copy and paste, nor ⌘W and ⌘Q.
@@ -179,6 +216,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             bar.addItem(holder)
         }
         menu("AccountFence", [("About AccountFence", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
+                              ("Settings…", #selector(showSettings), ","),
                               ("Hide AccountFence", #selector(NSApplication.hide(_:)), "h"),
                               ("Quit AccountFence", #selector(NSApplication.terminate(_:)), "q")])
         menu("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"),
@@ -225,7 +263,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func open(_ url: URL) {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        config.userContentController.add(self, name: "theme")
+        config.userContentController.add(self, name: "app")
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 940, height: 720), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -262,8 +300,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
-        let names: [String: NSAppearance.Name] = ["light": .aqua, "dark": .darkAqua]
-        window?.appearance = (m.body as? String).flatMap { names[$0] }.flatMap { NSAppearance(named: $0) }
+        guard let d = m.body as? [String: Any] else { return }
+        if let theme = d["theme"] as? String {
+            let names: [String: NSAppearance.Name] = ["light": .aqua, "dark": .darkAqua]
+            window?.appearance = names[theme].flatMap { NSAppearance(named: $0) }
+        }
+        if let login = d["login"] as? String {
+            if login != "ask" { setLogin(login == "on") }
+            tellLogin()
+        }
+        if d["quit"] != nil { NSApp.terminate(nil) }
     }
 
     // The window shows only our page.

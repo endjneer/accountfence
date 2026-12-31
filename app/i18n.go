@@ -70,6 +70,7 @@ const helpText = `AccountFence %s: several Claude Code accounts on one computer,
   accountfence open PROFILE [arguments]  start Claude in the current folder
   accountfence remove PROFILE            take the profile off the list, without deleting its data
   accountfence vscode connect|disconnect make the VS Code extension use the profiles too
+  accountfence vscode open PROFILE       open its folder in VS Code
   accountfence check                     check that the accounts are kept apart
 
   --current   use the account already signed in at ~/.claude, with its history
@@ -86,6 +87,7 @@ const helpItalian = `AccountFence %s: più account Claude Code sullo stesso comp
   accountfence apri PROFILO [argomenti]  avvia Claude nella cartella attuale
   accountfence togli PROFILO             toglie il profilo dall'elenco, senza cancellare i dati
   accountfence vscode collega|scollega   fa passare dai profili anche l'estensione di VS Code
+  accountfence vscode apri PROFILO       apre la sua cartella in VS Code
   accountfence verifica                  controlla che gli account siano separati
 
   --presente  usa l'account già collegato in ~/.claude, con la sua cronologia
@@ -149,12 +151,13 @@ var italian = map[string]string{
 	"project folder (repeatable)":                          "cartella di lavoro (ripetibile)",
 	"Created. Next: accountfence login %s\n":               "Creato. Adesso: accountfence login %s\n",
 	"Removed from the list. The files stay, but its folders are no longer hidden from the other profiles.": "Tolto dall'elenco. I file restano, ma le sue cartelle non sono più nascoste agli altri profili.",
-	"invalid index: %s":                                  "indice non valido: %s",
-	"unexpected argument: %s":                            "argomento non previsto: %s",
-	"usage: accountfence vscode connect|disconnect":      "uso: accountfence vscode collega|scollega",
-	"Changed %s":                                         "Modificato %s",
+	"invalid index: %s":       "indice non valido: %s",
+	"unexpected argument: %s": "argomento non previsto: %s",
+	"usage: accountfence vscode connect|disconnect|open PROFILE": "uso: accountfence vscode collega|scollega|apri PROFILO",
+	"Changed %s": "Modificato %s",
 	"Done. In VS Code run \"Developer: Reload Window\".": "Fatto. In VS Code esegui \"Developer: Reload Window\".",
 	// profiles.go
+	"the accounts have changed in the meantime: try again":                 "nel frattempo gli account sono cambiati: riprova",
 	"%s cannot be read: %w":                                                "%s non è leggibile: %w",
 	"there is no profile %q":                                               "profilo %q inesistente",
 	"%q: a full path is needed":                                            "%q: serve un percorso completo",
@@ -185,6 +188,8 @@ var italian = map[string]string{
 	"\nAll good.":               "\nTutto a posto.",
 	"\nOn Windows files are kept apart by rules and checks, not by a sandbox: see the README.": "\nSu Windows la separazione dei file si basa su regole e controlli, non su una sandbox: vedi il README.",
 	// vscode.go
+	"connect VS Code first": "prima collega VS Code",
+	"VS Code not found: open it yourself, then File > Open Folder > %s":                                          "VS Code non trovato: aprilo tu, poi File > Apri cartella > %s",
 	"no folder is open in VS Code. Use File > Open Folder and pick a folder of one of your accounts, such as %s": "in VS Code non è aperta nessuna cartella. Usa File > Apri cartella e scegli una cartella di uno dei tuoi account, per esempio %s",
 	"%s does not belong to any profile: add it to one in AccountFence":                                           "%s non appartiene a nessun profilo: aggiungila a un profilo in AccountFence",
 	"--settings is not valid: %w":                                          "--settings non è valido: %w",

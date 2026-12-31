@@ -120,15 +120,15 @@
             <div><dt>Done.</dt> <dd>If you use VS Code, connect it here.</dd></div>
           </dl>
         </li>
-        <li><h3>Press Open Claude next to a folder</h3><p>Claude starts with that folder's account. Two accounts can work at the same time.</p></li>
+        <li><h3>Press Open Claude next to a folder</h3><p>Claude starts with that folder's account. Two accounts can work at the same time. With VS Code connected, <b>Open in VS Code</b> is there too. On a Mac you can do both from the icon in the menu bar, without opening the window.</p></li>
         <li><h3>The fence does the rest</h3><p>On macOS, Linux and WSL a sandbox hides the other accounts' files from Claude and from every command it runs. With the wrong account, Claude does not start and messages are blocked.</p></li>
       </ol>
       <figure class="shot">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="window-dark.png">
-          <img src="window-light.png" width="1520" height="1136" loading="lazy" alt="The AccountFence window: a Personal account and a Work account, each signed in, each with its own folder and an Open Claude button. Below, VS Code is shown as connected.">
+          <img src="window-light.png" width="1520" height="1226" loading="lazy" alt="The AccountFence window: a Personal account and a Work account, each signed in, each with its own folder and the buttons Open Claude and Open in VS Code. Below, VS Code is shown as connected.">
         </picture>
-        <figcaption>The real window. Add account adds one; Edit changes nickname, colour and folders. Language (English or Italian) and light or dark appearance are in the settings at the top. On macOS it is also in the menu bar.</figcaption>
+        <figcaption>The real window. Add account adds one; Edit, in the ··· menu, changes nickname, colour and folders. Drag the accounts to reorder them. Language (English or Italian) and light or dark appearance are in Settings, at the top. On macOS AccountFence is also in the menu bar.</figcaption>
       </figure>
     </div>
 
@@ -154,6 +154,7 @@
       <h2>The folder you open decides the account.</h2>
       <p class="sub">Press Connect VS Code (or run <code>accountfence vscode connect</code>), then run "Developer: Reload Window". From then on the Claude extension uses the account that owns the open folder, with the same protection as the terminal.</p>
       <ul class="ticks">
+        <li><b>One click to the right folder:</b> press <b>Open in VS Code</b> in AccountFence. Without an open folder Claude does not start, because it cannot tell which account to use.</li>
         <li><b>Folder not assigned, or account not signed in:</b> Claude does not answer and tells you why. Sign in from the app, not from the VS Code panel.</li>
         <li><b>What you lose:</b> Claude cannot read the terminals and tabs open in VS Code. This is a limit of the extension when another program starts it.</li>
         <li><b>Leave "Use Terminal" off</b> in the extension's settings: it bypasses AccountFence.</li>
@@ -232,7 +233,7 @@
     <p class="eyebrow">FAQ</p>
     <h2>Short answers.</h2>
     <div class="faq">
-      <details><summary>Does it send my data anywhere?</summary><p>No. Nothing is sent anywhere: the window is a page served only on <code>127.0.0.1</code>, protected by a random code, and the program ends when you close it.</p></details>
+      <details><summary>Does it send my data anywhere?</summary><p>No. Nothing is sent anywhere: the window is a page served only on <code>127.0.0.1</code>, protected by a random code, and closed along with the window. On a Mac the icon stays in the menu bar until you quit it.</p></details>
       <details><summary>I already use Claude Code. Do I lose my history?</summary><p>No. If an account is already signed in on this computer, the setup guide recognises it and it keeps its history.</p></details>
       <details><summary>Can two accounts work at the same time?</summary><p>Yes. Open Claude for a folder of each account and both run side by side.</p></details>
       <details><summary>Can I have more than two accounts?</summary><p>Yes, as many as you like. Each gets a nickname, a colour and its own folders.</p></details>

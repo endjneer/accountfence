@@ -120,15 +120,15 @@
             <div><dt>Fine.</dt> <dd>Se usi VS Code puoi collegarlo subito.</dd></div>
           </dl>
         </li>
-        <li><h3>Premi Apri Claude accanto a una cartella</h3><p>Claude parte con l'account di quella cartella. Due account possono lavorare insieme.</p></li>
+        <li><h3>Premi Apri Claude accanto a una cartella</h3><p>Claude parte con l'account di quella cartella. Due account possono lavorare insieme. Se hai collegato VS Code c'è anche <b>Apri in VS Code</b>. Su Mac fai entrambe le cose anche dall'icona nella barra dei menu, senza aprire la finestra.</p></li>
         <li><h3>Al resto pensa il recinto</h3><p>Su Mac, Linux e WSL una sandbox nasconde i file degli altri account a Claude e a ogni comando che lancia. Con l'account sbagliato Claude non parte e i messaggi sono bloccati.</p></li>
       </ol>
       <figure class="shot">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="window-it-dark.png">
-          <img src="window-it-light.png" width="1520" height="1136" loading="lazy" alt="La finestra di AccountFence: un account Personale e un account Lavoro, entrambi collegati, ognuno con la sua cartella e il pulsante per aprire Claude. Sotto, VS Code risulta collegato.">
+          <img src="window-it-light.png" width="1520" height="1226" loading="lazy" alt="La finestra di AccountFence: un account Personale e un account Lavoro, entrambi collegati, ognuno con la sua cartella e i pulsanti Apri Claude e Apri in VS Code. Sotto, VS Code risulta collegato.">
         </picture>
-        <figcaption>La finestra vera: nelle impostazioni in alto scegli la lingua (italiano o inglese) e l'aspetto chiaro o scuro. Su Mac è anche nella barra dei menu. Aggiungi account ne crea un altro; Modifica cambia nickname, colore e cartelle.</figcaption>
+        <figcaption>La finestra vera: trascina gli account per riordinarli e nelle Impostazioni, in alto, scegli la lingua (italiano o inglese) e l'aspetto chiaro o scuro. Su Mac AccountFence è anche nella barra dei menu. Aggiungi account ne crea un altro; Modifica, nel menu ···, cambia nickname, colore e cartelle.</figcaption>
       </figure>
     </div>
 
@@ -154,6 +154,7 @@
       <h2>L'account lo decide la cartella che apri.</h2>
       <p class="sub">Premi Collega VS Code (o lancia <code>accountfence vscode collega</code>), poi in VS Code esegui "Developer: Reload Window". Da quel momento l'estensione di Claude usa l'account a cui appartiene la cartella aperta, con la stessa protezione del terminale.</p>
       <ul class="ticks">
+        <li><b>Un clic e sei nella cartella giusta:</b> premi <b>Apri in VS Code</b> in AccountFence. Senza una cartella aperta Claude non parte, perché non può sapere quale account usare.</li>
         <li><b>Cartella non assegnata, o account da collegare:</b> Claude non risponde e mostra il motivo. Il login si fa dall'app, non dal pannello di VS Code.</li>
         <li><b>Cosa perdi:</b> Claude non può leggere i terminali e le schede aperte di VS Code. È un limite dell'estensione quando la avvia un altro programma.</li>
         <li><b>Lascia spento "Use Terminal"</b> nelle impostazioni dell'estensione: non passa da AccountFence.</li>
@@ -232,7 +233,7 @@
     <p class="eyebrow">Domande frequenti</p>
     <h2>Risposte brevi.</h2>
     <div class="faq">
-      <details><summary>Invia i miei dati da qualche parte?</summary><p>No. Nulla viene inviato altrove: la finestra è una pagina servita solo su <code>127.0.0.1</code>, protetta da un codice casuale, e quando la chiudi il programma termina.</p></details>
+      <details><summary>Invia i miei dati da qualche parte?</summary><p>No. Nulla viene inviato altrove: la finestra è una pagina servita solo su <code>127.0.0.1</code>, protetta da un codice casuale, che si chiude insieme alla finestra. Su Mac l'icona resta nella barra dei menu finché non esci.</p></details>
       <details><summary>Uso già Claude Code. Perdo la cronologia?</summary><p>No. Se sul computer c'è già un account collegato, la procedura guidata lo riconosce e ne conserva la cronologia.</p></details>
       <details><summary>Due account possono lavorare nello stesso momento?</summary><p>Sì. Apri Claude in una cartella di ciascun account e lavorano fianco a fianco.</p></details>
       <details><summary>Posso avere più di due account?</summary><p>Sì, quanti ne vuoi. Ognuno ha un nickname, un colore e le sue cartelle.</p></details>

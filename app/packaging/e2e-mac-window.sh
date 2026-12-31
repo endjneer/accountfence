@@ -35,6 +35,25 @@ ui "click menu item \"Home\" of menu 1 of menu bar item 1 of menu bar 2 $of" >/d
 launched() { grep -qs "home" "$HOME"/.config/accountfence/launch/*.command; }
 wait_for launched || no "choosing an account in the menu does not start Claude"
 echo "✓ choosing an account in the menu starts Claude"
+# The settings show "Open at login" only once the app has answered the page.
+ui "click menu item \"Settings…\" of menu 1 of menu bar item \"AccountFence\" of menu bar 1 $of" >/dev/null
+sleep 3
+screencapture -x dist/settings.png
+settings() { ui "get entire contents of window 1 $of" | grep -q "Open at login"; }
+settings || settings || no "the settings do not offer to open at login"
+echo "✓ the settings and the app talk to each other"
+# With VS Code connected, each account also has "Open in VS Code".
+mkdir -p "$HOME/Library/Application Support/Code/User"
+"$M/accountfence" vscode connect || no "vscode connect"
+sleep 2
+ui "click menu bar item 1 of menu bar 2 $of" >/dev/null &
+sleep 3
+ui "click menu item \"Work\" of menu 1 of menu bar item 1 of menu bar 2 $of" >/dev/null &
+sleep 2
+screencapture -x dist/menu-vscode.png
+items="$(ui "get name of menu items of menu 1 of menu item \"Work\" of menu 1 of menu bar item 1 of menu bar 2 $of")"
+case "$items" in *"Open Claude"*"Open in VS Code"*) echo "✓ the menu offers VS Code: $items" ;; *) no "the menu does not offer VS Code: $items" ;; esac
+ui "key code 53" >/dev/null; ui "key code 53" >/dev/null # Esc, for the submenu and the menu
 osascript -e 'quit app "AccountFence"'
 wait_for stopped || no "the server stays after quitting"
 echo "✓ quitting stops the server"
