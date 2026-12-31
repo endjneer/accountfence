@@ -140,9 +140,6 @@ Claude Code installed, but without signing in. To publish a release, run the **R
 Actions page: it builds the packages and attaches them. The code layout and a glossary of its Italian names
 are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Two older alternatives use separate system users instead of the app. Do not combine them with it. Their
-guides are in Italian: [two Linux users on WSL](docs/due-utenti-wsl.md), [two macOS users](macos/README.md).
-
 ## License
 
 [MIT](LICENSE). The bundled Figtree font is under the [SIL Open Font License](app/font/OFL.txt).

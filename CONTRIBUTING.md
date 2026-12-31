@@ -26,9 +26,6 @@ The app is one Go program in `app/`, with no dependencies beyond the standard li
 Outside `app/`: `docs/` is the website (accountfence.dev) and `.github/workflows/` holds the checks and the
 Release workflow.
 
-The folders `linux/`, `macos/`, `windows/`, `lib/`, and `install.sh` and `config.env` in the root, belong
-to the two older setups based on separate system users. They are not part of the app.
-
 ## Glossary
 
 | Italian | English |

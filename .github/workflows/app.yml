@@ -1,12 +1,12 @@
-# Prove dell'app e degli script macOS su macchine vere. I minuti su Mac contano 10 volte.
+# Prove dell'app su macchine vere. I minuti su Mac contano 10 volte.
 name: Prove
 on:
   workflow_dispatch:
   push:
-    paths: ["app/**.go", "app/go.mod", "app/.golangci.yml", "app/pagina.html", "app/packaging/**", "app/build.sh", "macos/**", ".gitattributes", ".github/workflows/app.yml"]
+    paths: ["app/**.go", "app/go.mod", "app/.golangci.yml", "app/pagina.html", "app/packaging/**", "app/build.sh", ".gitattributes", ".github/workflows/app.yml"]
   # Le proposte da altri repository non fanno partire "push".
   pull_request:
-    paths: ["app/**.go", "app/go.mod", "app/.golangci.yml", "app/pagina.html", "app/packaging/**", "app/build.sh", "macos/**", ".gitattributes", ".github/workflows/app.yml"]
+    paths: ["app/**.go", "app/go.mod", "app/.golangci.yml", "app/pagina.html", "app/packaging/**", "app/build.sh", ".gitattributes", ".github/workflows/app.yml"]
 permissions:
   contents: read
 concurrency:
@@ -79,28 +79,3 @@ jobs:
           cd app && mkdir w
           go build -o w/accountfence.exe . && cp w/accountfence.exe w/accountfence-vscode.exe
           bash packaging/prova.sh "$PWD/w/accountfence.exe" "$PWD/w/accountfence-vscode.exe"
-
-  due-utenti-mac:
-    if: ${{ !contains(github.event.head_commit.message, '[solo windows]') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) }}
-    runs-on: macos-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - name: Installa due volte e verifica
-        run: |
-          sudo sysadminctl -addUser secondo -fullName secondo -password "Prova-$RANDOM-x" 2>&1 | tail -2
-          printf 'MAIN_EMAIL=uno@example.com\nISOLATED_USER=secondo\nISOLATED_EMAIL=due@example.com\n' > macos/config.local.env
-          sudo bash macos/install.sh
-          cd /
-          sudo -u secondo -H bash -c 'mkdir -p ~/Progetti && echo x > ~/Progetti/f'
-          (cd "$GITHUB_WORKSPACE" && sudo bash macos/install.sh > /dev/null)
-          echo y >> /Users/secondo/Progetti/f && chmod +x /Users/secondo/Progetti/f
-          echo z > /Users/secondo/Progetti/mio
-          sudo -u secondo -H bash -c 'echo w >> ~/Progetti/mio && rm ~/Progetti/mio'
-          ls -le /Users/secondo/Progetti
-          for u in "$USER" secondo; do
-            sudo -u "$u" -H /usr/local/bin/claude-separazione-verifica | tee /tmp/v.txt || true
-            # Manca solo il login, che qui non si può fare.
-            [ "$(grep -c '✗' /tmp/v.txt)" = 1 ] && grep -q '✗ account' /tmp/v.txt
-          done
-          zsh -ic 'whence -w claude' | grep -q function
