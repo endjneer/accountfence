@@ -40,8 +40,8 @@ vera usa WSL2 e installa lì il pacchetto `.deb`: la finestra si apre comunque n
 
 ## Installazione
 
-Serve [Claude Code](https://code.claude.com/docs/en/setup) già installato. Crea i pacchetti con `app/build.sh`
-(vedi [Sviluppo](#sviluppo)), poi:
+Serve [Claude Code](https://code.claude.com/docs/en/setup) già installato. Scarica il pacchetto per il tuo
+sistema dall'**[ultima versione](https://github.com/endjneer/accountfence/releases/latest)**, poi:
 
 - **Ubuntu, Debian, WSL:** `sudo apt install ./accountfence_VERSIONE_amd64.deb`
 - **Altre distribuzioni:** installa `bubblewrap`, estrai il `.tar.gz` e lancia `./install.sh`
@@ -130,7 +130,7 @@ casuale; chiusa la pagina, il programma termina.
 
 `app/build.sh VERSIONE` esegue i test e crea i pacchetti in `app/dist/` (servono `go`, `dpkg-deb`,
 `makensis`). Le prove in `.github/workflows/app.yml` girano su Mac, Windows e Ubuntu veri, con Claude Code
-ma senza login.
+ma senza login. Per pubblicare una versione avvia **Release** dalla pagina Actions: crea i pacchetti e li allega.
 
 Due alternative più vecchie usano utenti di sistema separati al posto dell'app. Non vanno usate insieme:
 [due utenti Linux su WSL](docs/due-utenti-wsl.md), [due utenti Mac](macos/README.md).

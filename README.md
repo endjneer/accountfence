@@ -42,8 +42,8 @@ It protects you from mistakes, not from a program that is deliberately trying to
 
 ## Install
 
-You need [Claude Code](https://code.claude.com/docs/en/setup). Build the packages with `app/build.sh`
-(see [Development](#development)), then:
+You need [Claude Code](https://code.claude.com/docs/en/setup). Download the package for your system
+from the **[latest release](https://github.com/endjneer/accountfence/releases/latest)**, then:
 
 - **Ubuntu, Debian, WSL:** `sudo apt install ./accountfence_VERSION_amd64.deb`
 - **Other Linux:** install `bubblewrap`, extract the `.tar.gz` and run `./install.sh`
@@ -129,7 +129,8 @@ Uninstalling does not delete it. Nothing is sent anywhere: the window is a page 
 
 `app/build.sh VERSION` runs the tests and writes the packages to `app/dist/` (needs `go`, `dpkg-deb`,
 `makensis`). The checks in `.github/workflows/app.yml` run on real macOS, Windows and Ubuntu machines with
-Claude Code installed, but without signing in.
+Claude Code installed, but without signing in. To publish a release, run the **Release** workflow from the
+Actions page: it builds the packages and attaches them.
 
 Two older alternatives use separate system users instead of the app. Do not combine them with it. Their
 guides are in Italian: [two Linux users on WSL](docs/due-utenti-wsl.md), [two macOS users](macos/README.md).

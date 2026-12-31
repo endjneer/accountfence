@@ -1,0 +1,33 @@
+# Crea i pacchetti dal codice di main e li pubblica in una Release. Si avvia a mano:
+# Actions > Release > Run workflow.
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 0.6.1"
+        required: true
+        default: "0.6.1"
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      V: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - name: Packages
+        run: |
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 0.6.1"; exit 1; }
+          sudo apt-get update -qq && sudo apt-get install -y -qq nsis bubblewrap
+          bash app/build.sh "$V"
+          cd app/dist && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Release
+        run: |
+          sed "s/{{V}}/$V/g" .github/release-notes.md > notes.md
+          gh release create "v$V" app/dist/* --target "$GITHUB_SHA" --title "AccountFence $V" --notes-file notes.md
