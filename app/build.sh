@@ -34,7 +34,7 @@ for arch in amd64 arm64; do
 Package: accountfence
 Version: $V
 Architecture: $arch
-Maintainer: AccountFence <noreply@example.com>
+Maintainer: AccountFence <contact@accountfence.dev>
 Depends: bubblewrap
 Section: devel
 Priority: optional
