@@ -11,7 +11,8 @@ import (
 // stays valid, setting the same value again changes nothing more, and removing the key removes it.
 func FuzzSetKey(f *testing.F) {
 	for _, s := range []string{"", "{}", "\ufeff{ }", `{"a": 1}`, `{"a": 1,}`, "{\n  // nota\n  \"a\": [1, {\"b\": \"}\"}], /* x */ \"c\": null\n}",
-		`{"claudeCode.claudeProcessWrapper": "/x"}`, `{"a":1,"claudeCode.claudeProcessWrapper":"/x"}`, `{"a"`, `[1]`, `{"a":}`, `{"a":"\`} {
+		`{"claudeCode.claudeProcessWrapper": "/x"}`, `{"a":1,"claudeCode.claudeProcessWrapper":"/x"}`, `{"a"`, `[1]`, `{"a":}`, `{"a":"\`,
+		`{"a":1,"claudeCode.claudeProcessWrapper":"/bin/x",`, `{"claudeCode.claudeProcessWrapper":1,"a":2,"claudeCode.claudeProcessWrapper":3}`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

@@ -278,6 +278,10 @@ func setKey(t, key, value string) (string, error) {
 	}
 	start := i + 1
 	comma := -1 // comma before the current entry
+	// The whole file is read before anything is changed, so a file cut short is refused instead of
+	// being edited. Every entry with the key is noted: when a key is repeated the last one counts.
+	type entry struct{ key, value, end, after, comma int }
+	var found []entry
 	for i = skipBlanks(t, start); i < len(t) && t[i] != '}'; i = skipBlanks(t, i) {
 		k := i
 		f := valueEnd(t, i)
@@ -300,24 +304,31 @@ func setKey(t, key, value string) (string, error) {
 			return t, broken
 		}
 		if name == key {
-			switch {
-			case value != "":
-				return t[:v] + string(vj) + t[f:], nil
-			case t[i] == ',':
-				return t[:k] + strings.TrimLeft(t[i+1:], " \t\r\n"), nil
-			case comma >= 0:
-				return t[:comma] + t[comma+1:k] + t[f:], nil
-			default:
-				return t[:k] + t[f:], nil
-			}
+			found = append(found, entry{k, v, f, i, comma})
 		}
 		if t[i] == ',' {
 			comma = i
 			i++
 		}
 	}
-	if i >= len(t) {
+	if i >= len(t) || skipBlanks(t, i+1) != len(t) {
 		return t, broken
+	}
+	if len(found) > 0 && value != "" {
+		e := found[len(found)-1]
+		return t[:e.value] + string(vj) + t[e.end:], nil
+	}
+	if len(found) > 0 {
+		var without string
+		switch e := found[0]; {
+		case t[e.after] == ',':
+			without = t[:e.key] + strings.TrimLeft(t[e.after+1:], " \t\r\n")
+		case e.comma >= 0:
+			without = t[:e.comma] + t[e.comma+1:e.key] + t[e.end:]
+		default:
+			without = t[:e.key] + t[e.end:]
+		}
+		return setKey(without, key, "") // a repeated key is removed everywhere
 	}
 	if value == "" {
 		return t, nil
