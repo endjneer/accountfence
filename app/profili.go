@@ -321,6 +321,10 @@ func (a Ambiente) applica(r *Registro, p Profilo) (Profilo, error) {
 		if strings.EqualFold(x.Nome, p.Nome) || strings.EqualFold(x.ID, p.Nome) {
 			return p, errf("esiste già un profilo %q", x.Nome)
 		}
+		// Un'email uguale è quasi sempre una svista: due profili, stesso account.
+		if strings.EqualFold(x.Email, p.Email) {
+			return p, errf("%s è già l'email di %s", x.Email, x.Nome)
+		}
 		if p.Predefinito && x.Predefinito {
 			return p, errf("l'account già presente in ~/.claude è del profilo %q", x.Nome)
 		}
@@ -367,17 +371,8 @@ func (a Ambiente) impostaTutti(nuovi []Profilo) (int, error) {
 	err := a.modifica(func(r *Registro) error {
 		var creati []Profilo
 		for i, p := range nuovi {
-			var err error
 			p.ID = ""
-			for _, x := range creati {
-				// Un'email uguale è quasi sempre una svista: due profili, stesso account.
-				if err == nil && strings.EqualFold(strings.TrimSpace(p.Email), x.Email) {
-					err = errf("%s è già l'email di %s", x.Email, x.Nome)
-				}
-			}
-			if err == nil {
-				p, err = a.applica(r, p)
-			}
+			p, err := a.applica(r, p)
 			if err != nil {
 				for _, x := range creati {
 					if !x.Predefinito {

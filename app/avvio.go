@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
@@ -140,7 +141,21 @@ func (a Ambiente) impostazioni(r Registro, p Profilo, altre string) (string, err
 		nome += fmt.Sprintf("-%x", sha256.Sum256(b))[:13]
 	}
 	f := filepath.Join(a.Conf, nome+".json")
+	a.pulisciImpostazioni()
 	return f, scriviJSON(f, base)
+}
+
+var reImpostazioniVecchie = regexp.MustCompile(`^claude-.+-[0-9a-f]{12}\.json$`)
+
+// pulisciImpostazioni toglie i file generati per un singolo avvio e non più usati da un mese.
+// Vengono riscritti a ogni avvio, quindi una sessione aperta dopo ha comunque il suo.
+func (a Ambiente) pulisciImpostazioni() {
+	voci, _ := os.ReadDir(a.Conf)
+	for _, v := range voci {
+		if i, err := v.Info(); err == nil && reImpostazioniVecchie.MatchString(v.Name()) && time.Since(i.ModTime()) > 30*24*time.Hour {
+			_ = os.Remove(filepath.Join(a.Conf, v.Name())) // al prossimo avvio si riprova
+		}
+	}
 }
 
 func esiste(p string) bool { _, err := os.Stat(p); return err == nil }
