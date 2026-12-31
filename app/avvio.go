@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -120,6 +121,11 @@ func (a Ambiente) impostazioni(r Registro, p Profilo, altre string) (string, err
 				deny = append(deny, t+"("+u+")", t+"("+u+"/**)")
 			}
 		}
+		// Senza sandbox, registro e hook vanno almeno protetti dalle modifiche di Claude.
+		if u := filepath.ToSlash(a.Conf); len(u) >= 3 && u[1] == ':' {
+			u = "//" + strings.ToLower(u[:1]) + u[2:]
+			deny = append(deny, "Edit("+u+")", "Edit("+u+"/**)")
+		}
 		s["permissions"] = map[string]any{"deny": deny}
 	}
 	s["statusLine"] = map[string]any{"type": "command", "command": stato}
@@ -142,7 +148,16 @@ func esiste(p string) bool { _, err := os.Stat(p); return err == nil }
 // argomentiBwrap costruisce la sandbox Linux: tutto resta com'è, tranne ciò che è degli altri account.
 func (a Ambiente) argomentiBwrap(r Registro, p Profilo) []string {
 	args := []string{"--die-with-parent", "--dev-bind", "/", "/"}
+	fatti := map[string]bool{}
 	for _, v := range a.vietati(r, p) {
+		// bubblewrap non monta sopra un link: si nasconde ciò a cui punta.
+		if vero, err := filepath.EvalSymlinks(v); err == nil {
+			v = vero
+		}
+		if fatti[v] {
+			continue
+		}
+		fatti[v] = true
 		info, err := os.Stat(v)
 		switch {
 		case err != nil:
@@ -194,7 +209,7 @@ func esegui(c *exec.Cmd) int {
 		go func() {
 			for s := range segnali {
 				if s == syscall.SIGTERM {
-					c.Process.Signal(s)
+					_ = c.Process.Signal(s) // se è già finito non c'è niente da fare
 				}
 			}
 		}()
@@ -245,16 +260,18 @@ func (a Ambiente) emailVera(r Registro, p Profilo) string {
 	if err != nil {
 		return ""
 	}
-	c := exec.Command(bin, "auth", "status")
+	ctx, annulla := context.WithTimeout(context.Background(), 15*time.Second)
+	defer annulla()
+	c := exec.CommandContext(ctx, bin, "auth", "status")
 	c.Env = a.variabili(p, os.Environ())
 	nascondi(c)
-	t := time.AfterFunc(15*time.Second, func() { c.Process.Kill() })
-	defer t.Stop()
-	out, _ := c.Output()
 	var d struct {
 		Email string `json:"email"`
 	}
-	json.Unmarshal(out, &d)
+	// Senza una risposta leggibile l'email resta vuota, cioè "non collegato".
+	if out, err := c.Output(); err == nil {
+		_ = json.Unmarshal(out, &d)
+	}
 	return d.Email
 }
 

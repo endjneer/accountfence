@@ -32,7 +32,7 @@ func lancia(argv ...string) error {
 	if err := c.Start(); err != nil {
 		return err
 	}
-	go c.Wait()
+	go func() { _ = c.Wait() }() // solo per non lasciare un processo zombie
 	return nil
 }
 

@@ -32,7 +32,8 @@ func (a Ambiente) verifica() (int, error) {
 		fmt.Println(p.Nome)
 		e := a.emailVera(r, p)
 		esito(strings.EqualFold(e, p.Email), tr("account: %s", p.Email), messaggioAccount(p, e))
-		if runtime.GOOS == "windows" {
+		// Un registro modificato a mano può avere un profilo senza cartelle.
+		if runtime.GOOS == "windows" || len(p.Cartelle) == 0 {
 			continue
 		}
 		legge := func(f string) bool {

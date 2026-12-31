@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Profilo è un account Claude con la sua configurazione e le sue cartelle di lavoro.
@@ -77,7 +79,6 @@ func (a Ambiente) carica() (Registro, error) {
 
 func (a Ambiente) salva(r Registro) error { return scriviJSON(a.registro(), r) }
 
-// scriviJSON sostituisce il file in un colpo solo: un'interruzione non lo lascia a metà.
 func scriviJSON(path string, v any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -86,12 +87,27 @@ func scriviJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
+	return scriviFile(path, append(b, '\n'), 0o600)
+}
+
+// scriviFile sostituisce il file in un colpo solo: un'interruzione non lo lascia a metà. Un file
+// che esiste già tiene i suoi permessi.
+func scriviFile(path string, b []byte, permessi os.FileMode) error {
+	if info, err := os.Stat(path); err == nil {
+		permessi = info.Mode().Perm()
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(append(b, '\n'))
+	defer func() { _ = os.Remove(tmp.Name()) }() // dopo il Rename non c'è più: l'errore è atteso
+	_, err = tmp.Write(b)
+	if err == nil {
+		err = tmp.Chmod(permessi)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
 	if e := tmp.Close(); err == nil {
 		err = e
 	}
@@ -239,10 +255,11 @@ func (a Ambiente) imposta(p Profilo) (Profilo, error) {
 		return p, err
 	}
 	p.Nome, p.Email = strings.TrimSpace(p.Nome), strings.TrimSpace(p.Email)
-	if p.Nome == "" || len(p.Nome) > 40 || strings.ContainsAny(p.Nome, "\r\n\x1b") {
+	// Nome ed email finiscono nel terminale (status line, messaggi): niente caratteri di controllo.
+	if p.Nome == "" || utf8.RuneCountInString(p.Nome) > 40 || strings.ContainsFunc(p.Nome, unicode.IsControl) {
 		return p, errf("serve un nome, di 40 caratteri al massimo")
 	}
-	if !reEmail.MatchString(p.Email) {
+	if !reEmail.MatchString(p.Email) || strings.ContainsFunc(p.Email, unicode.IsControl) {
 		return p, errf("l'email dell'account non è valida")
 	}
 	if !reColore.MatchString(p.Colore) {
@@ -326,7 +343,7 @@ func (a Ambiente) impostaTutti(nuovi []Profilo) (int, error) {
 		if err != nil {
 			for _, x := range creati {
 				if !x.Predefinito {
-					os.Remove(a.configDir(x)) // solo se è ancora vuota
+					_ = os.Remove(a.configDir(x)) // riesce solo se è ancora vuota
 				}
 			}
 			if e := a.salva(prima); e != nil {
@@ -364,7 +381,14 @@ func (a Ambiente) vietati(r Registro, p Profilo) []string {
 	}
 	if !p.Predefinito {
 		// Anche se nessun profilo lo usa, ~/.claude appartiene comunque a un altro account.
-		v = append(v, filepath.Join(a.Home, ".claude"), filepath.Join(a.Home, ".claude.json"))
+		for _, x := range []string{filepath.Join(a.Home, ".claude"), filepath.Join(a.Home, ".claude.json")} {
+			v = append(v, x)
+			// Chi tiene la configurazione fra i dotfile ha qui un link: va nascosto anche il file vero,
+			// che altrimenti resterebbe leggibile dal suo percorso.
+			if vero, err := filepath.EvalSymlinks(x); err == nil && normalizza(vero) != normalizza(x) {
+				v = append(v, vero)
+			}
+		}
 	}
 	return v
 }

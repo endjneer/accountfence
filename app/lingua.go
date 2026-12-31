@@ -128,6 +128,7 @@ var inglese = map[string]string{
 	"Creato. Adesso: accountfence login %s\n": "Created. Next: accountfence login %s\n",
 	"Tolto dall'elenco. I file restano, ma le sue cartelle non sono più nascoste agli altri profili.": "Removed from the list. The files stay, but its folders are no longer hidden from the other profiles.",
 	"indice non valido: %s":                                  "invalid index: %s",
+	"argomento non previsto: %s":                             "unexpected argument: %s",
 	"uso: accountfence vscode collega|scollega":              "usage: accountfence vscode connect|disconnect",
 	"Modificato %s":                                          "Changed %s",
 	"Fatto. In VS Code esegui \"Developer: Reload Window\".": "Done. In VS Code run \"Developer: Reload Window\".",

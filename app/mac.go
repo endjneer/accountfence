@@ -34,6 +34,11 @@ func (a Ambiente) profiloMac(r Registro, p Profilo) string {
 // nomeVero restituisce il percorso con maiuscole e accenti come sono sul disco. Su Mac e Windows
 // "~/progetti" apre anche "~/Progetti", ma le regole della sandbox confrontano il nome vero.
 func nomeVero(p string) string {
+	// Su Linux il nome è già quello vero, e si evita di leggere una cartella per ogni livello a ogni
+	// avvio: guardia e status line passano di qui a ogni messaggio.
+	if runtime.GOOS == "linux" {
+		return p
+	}
 	padre := filepath.Dir(p)
 	if padre == p {
 		return p

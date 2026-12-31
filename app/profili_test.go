@@ -171,6 +171,16 @@ func TestServer(t *testing.T) {
 	if chiedi("127.0.0.1:1", s.token, "POST", "/api/apri", `{"id":"; rm","indice":0}`) != 400 {
 		t.Error("profilo inesistente accettato")
 	}
+	// Il profilo si può indicare anche con il nome, ma al terminale arriva sempre l'ID.
+	chiedi("127.0.0.1:1", s.token, "POST", "/api/salva", `{"nome":"Due & tre","email":"c@d.it","cartelle":["~/y"]}`)
+	chiedi("127.0.0.1:1", s.token, "POST", "/api/login", `{"id":"Due & tre"}`)
+	if strings.Join(visto, " ") != "login due-tre" {
+		t.Error(visto)
+	}
+	visto = nil
+	if chiedi("127.0.0.1:1", s.token, "POST", "/api/apri", `{"id":"uno","indice":5}`) != 400 || visto != nil {
+		t.Error("cartella inesistente accettata")
+	}
 	if c := chiedi("127.0.0.1:1", s.token, "POST", "/api/aspetto", `{"aspetto":"scuro"}`); c != http.StatusOK {
 		t.Error(c)
 	}
@@ -183,7 +193,7 @@ func TestServer(t *testing.T) {
 	q := httptest.NewRequest("GET", "http://127.0.0.1:1/?t="+s.token, nil)
 	q.Header.Set("Accept-Language", "it-IT,it;q=0.9")
 	s.ServeHTTP(w, q)
-	if r, _ := s.a.carica(); len(r.Profili) != 1 || !strings.Contains(w.Body.String(), `<html lang="it" data-aspetto="scuro" data-scelta="">`) {
+	if r, _ := s.a.carica(); len(r.Profili) != 2 || !strings.Contains(w.Body.String(), `<html lang="it" data-aspetto="scuro" data-scelta="">`) {
 		t.Error("aspetto non ricordato")
 	}
 	chiedi("127.0.0.1:1", s.token, "POST", "/api/aspetto", `{"lingua":"en"}`)
@@ -243,5 +253,75 @@ func TestImpostaTutti(t *testing.T) {
 	}
 	if r, _ := a.carica(); len(r.Profili) != 4 || r.Profili[1].ID != "a" {
 		t.Error(r)
+	}
+}
+
+// Chi tiene ~/.claude fra i dotfile ha un link: l'altro account non deve leggerlo da nessuno dei
+// due percorsi.
+func TestSandboxConLink(t *testing.T) {
+	if runtime.GOOS == "windows" || provaSandbox() != nil {
+		t.Skip("sandbox non disponibile")
+	}
+	a := finto(t)
+	vera := filepath.Join(a.Home, "dotfiles", "claude")
+	scrivi(t, filepath.Join(vera, "segreto"), "S")
+	scrivi(t, filepath.Join(a.Home, "dotfiles", "claude.json"), "S")
+	if os.Symlink(vera, filepath.Join(a.Home, ".claude")) != nil || os.Symlink(filepath.Join(a.Home, "dotfiles", "claude.json"), filepath.Join(a.Home, ".claude.json")) != nil {
+		t.Skip("link non disponibili")
+	}
+	uno := crea(t, a, "uno", "~/a")
+	r, _ := a.carica()
+	for _, f := range []string{"/.claude/segreto", "/dotfiles/claude/segreto", "/.claude.json", "/dotfiles/claude.json"} {
+		c, err := a.comando(r, uno, []string{"cat", a.Home + f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, _ := c.Output(); len(out) > 0 {
+			t.Errorf("legge %s", f)
+		}
+	}
+	c, _ := a.comando(r, uno, []string{"sh", "-c", "echo ok > " + uno.Cartelle[0] + "/mio"})
+	if out, err := c.CombinedOutput(); err != nil || !esiste(uno.Cartelle[0]+"/mio") {
+		t.Errorf("la sandbox non parte: %s", out)
+	}
+}
+
+func TestNomeEdEmail(t *testing.T) {
+	a := finto(t)
+	// 40 caratteri accentati sono più di 40 byte: contano i caratteri, come nella pagina.
+	if _, err := a.imposta(Profilo{Nome: strings.Repeat("à", 40), Email: "a@b.it", Cartelle: []string{"~/a"}}); err != nil {
+		t.Error(err)
+	}
+	for _, p := range []Profilo{
+		{Nome: strings.Repeat("a", 41), Email: "a@b.it"},
+		{Nome: "con\acampanello", Email: "a@b.it"},
+		{Nome: "csi\u009b31m", Email: "a@b.it"},
+		{Nome: "ok", Email: "a\x1b[31m@b.it"},
+	} {
+		p.Cartelle = []string{"~/b"}
+		if _, err := a.imposta(p); err == nil {
+			t.Errorf("accettato %q %q", p.Nome, p.Email)
+		}
+	}
+}
+
+func TestScriviFile(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "settings.json")
+	scrivi(t, f, "vecchio")
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(f, 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := scriviFile(f, []byte("nuovo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(f)
+	i, _ := os.Stat(f)
+	if string(b) != "nuovo" || runtime.GOOS != "windows" && i.Mode().Perm() != 0o640 {
+		t.Errorf("%q %v", b, i.Mode())
+	}
+	if voci, _ := os.ReadDir(filepath.Dir(f)); len(voci) != 1 {
+		t.Error("file temporaneo rimasto")
 	}
 }

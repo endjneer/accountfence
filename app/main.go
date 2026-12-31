@@ -58,7 +58,7 @@ func main() {
 	// Una finestra aperta dall'app si chiuderebbe prima di poter leggere il messaggio.
 	if pausa && (err != nil || n != 0 || args[0] == "login") {
 		fmt.Print(tr("\nPremi Invio per chiudere."))
-		bufio.NewReader(os.Stdin).ReadString('\n')
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 	}
 	os.Exit(n)
 }
@@ -122,6 +122,10 @@ func principale(args []string) (int, error) {
 		}
 		if err := f.Parse(args); err != nil {
 			return 2, nil
+		}
+		// Le opzioni dopo una parola senza trattini verrebbero ignorate in silenzio.
+		if f.NArg() > 0 {
+			return 2, errf("argomento non previsto: %s", f.Arg(0))
 		}
 		p.Cartelle = c
 		p, err := a.imposta(p)

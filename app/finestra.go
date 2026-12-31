@@ -31,6 +31,7 @@ type server struct {
 	mu     sync.Mutex
 	aperte int
 	fine   chan struct{}
+	chiudi sync.Once
 	timer  *time.Timer
 	apri   func(...string) error
 }
@@ -77,7 +78,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		if r.Lingua != "" {
 			scelta = daCodice(r.Lingua)
 		}
-		fmt.Fprint(w, strings.NewReplacer("{{font}}", base64.StdEncoding.EncodeToString(font), "{{aspetto}}", tema, "{{lingua}}", attuale, "{{scelta}}", scelta).Replace(pagina))
+		_, _ = strings.NewReplacer("{{font}}", base64.StdEncoding.EncodeToString(font), "{{aspetto}}", tema, "{{lingua}}", attuale, "{{scelta}}", scelta).WriteString(w, pagina)
 	case "GET /vivo":
 		s.vivo(w, q)
 	case "GET /api/profili":
@@ -106,9 +107,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		i, err := s.a.impostaTutti(nuovi)
 		s.mu.Unlock()
 		if err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(map[string]any{"errore": err.Error(), "indice": i})
+			rispondi(w, http.StatusBadRequest, map[string]any{"errore": err.Error(), "indice": i})
 			return
 		}
 		s.elenco(w)
@@ -119,7 +118,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		}
 		err := json.NewDecoder(http.MaxBytesReader(w, q.Body, 1<<10)).Decode(&d)
 		valida := func(v *string, x, y string) bool { return v == nil || *v == "" || *v == x || *v == y }
-		if err == nil && !(valida(d.Aspetto, "chiaro", "scuro") && valida(d.Lingua, "it", "en")) {
+		if err == nil && (!valida(d.Aspetto, "chiaro", "scuro") || !valida(d.Lingua, "it", "en")) {
 			err = errf("scelta non valida")
 		}
 		if err == nil {
@@ -140,7 +139,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			errore(w, err)
 			return
 		}
-		w.Write([]byte("{}"))
+		rispondi(w, http.StatusOK, struct{}{})
 	case "POST /api/vscode":
 		var d struct {
 			Collega bool `json:"collega"`
@@ -164,19 +163,29 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		if err == nil {
 			r, err = s.a.carica()
 		}
+		var p Profilo
 		if err == nil {
-			_, err = r.trova(d.ID)
+			var i int
+			if i, err = r.trova(d.ID); err == nil {
+				p = r.Profili[i]
+			}
 		}
+		// Al terminale va sempre l'ID, fatto solo di lettere, cifre e trattini: trova accetta anche
+		// il nome, che può contenere caratteri speciali per la shell.
 		if err == nil {
 			switch q.URL.Path {
 			case "/api/togli":
 				s.mu.Lock()
-				err = s.a.togli(d.ID)
+				err = s.a.togli(p.ID)
 				s.mu.Unlock()
 			case "/api/login":
-				err = s.apri("login", d.ID)
+				err = s.apri("login", p.ID)
 			case "/api/apri":
-				err = s.apri("apri", "--indice", fmt.Sprint(d.Indice), d.ID)
+				if d.Indice < 0 || d.Indice >= len(p.Cartelle) {
+					err = errf("cartella inesistente")
+				} else {
+					err = s.apri("apri", "--indice", fmt.Sprint(d.Indice), p.ID)
+				}
 			}
 		}
 		if err != nil {
@@ -190,9 +199,15 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 }
 
 func errore(w http.ResponseWriter, err error) {
+	rispondi(w, http.StatusBadRequest, map[string]string{"errore": err.Error()})
+}
+
+// rispondi scrive la risposta JSON. Se la pagina ha già chiuso la connessione non c'è nessuno a cui
+// segnalare l'errore di scrittura.
+func rispondi(w http.ResponseWriter, stato int, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusBadRequest)
-	json.NewEncoder(w).Encode(map[string]string{"errore": err.Error()})
+	w.WriteHeader(stato)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func (s *server) elenco(w http.ResponseWriter) {
@@ -201,18 +216,24 @@ func (s *server) elenco(w http.ResponseWriter) {
 		errore(w, err)
 		return
 	}
-	viste := []vista{}
+	viste := make([]vista, len(r.Profili))
 	usato := false
-	for _, p := range r.Profili {
-		e := s.a.emailCollegata(p)
+	var attesa sync.WaitGroup
+	for i, p := range r.Profili {
+		viste[i] = vista{p, s.a.emailCollegata(p)}
+		usato = usato || p.Predefinito
 		// Appena fatto il login l'email non è ancora nel file: la si chiede a Claude, che è più lento.
 		// Su Mac il login sta nel Portachiavi, quindi non c'è un file da controllare.
-		if e == "" && (runtime.GOOS == "darwin" || esiste(filepath.Join(s.a.configDir(p), ".credentials.json"))) {
-			e = s.a.emailVera(r, p)
+		// Un profilo alla volta la pagina resterebbe ferma per secondi: si chiede a tutti insieme.
+		if viste[i].Collegata == "" && (runtime.GOOS == "darwin" || esiste(filepath.Join(s.a.configDir(p), ".credentials.json"))) {
+			attesa.Add(1)
+			go func() {
+				defer attesa.Done()
+				viste[i].Collegata = s.a.emailVera(r, p)
+			}()
 		}
-		viste = append(viste, vista{p, e})
-		usato = usato || p.Predefinito
 	}
+	attesa.Wait()
 	d := map[string]any{"profili": viste, "sistema": runtime.GOOS, "avviso": "", "presente": "", "vscode": s.a.statoVSCode()}
 	if _, err := trovaClaude(s.a.Home); err != nil {
 		d["avviso"] = err.Error()
@@ -222,8 +243,7 @@ func (s *server) elenco(w http.ResponseWriter) {
 	if !usato {
 		d["presente"] = s.a.emailCollegata(Profilo{Predefinito: true})
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(d)
+	rispondi(w, http.StatusOK, d)
 }
 
 // vivo resta aperto finché la pagina è aperta: chiusa l'ultima, il programma termina.
@@ -233,7 +253,7 @@ func (s *server) vivo(w http.ResponseWriter, q *http.Request) {
 	s.timer.Stop()
 	s.mu.Unlock()
 	w.Header().Set("Content-Type", "text/event-stream")
-	fmt.Fprint(w, ": ok\n\n")
+	_, _ = fmt.Fprint(w, ": ok\n\n")
 	if f, ok := w.(http.Flusher); ok {
 		f.Flush()
 	}
@@ -251,7 +271,7 @@ func nuovoServer(a Ambiente, host string) *server {
 		panic(err)
 	}
 	s := &server{a: a, token: hex.EncodeToString(b), host: host, fine: make(chan struct{}), apri: apriTerminale}
-	s.timer = time.AfterFunc(2*time.Minute, func() { close(s.fine) })
+	s.timer = time.AfterFunc(2*time.Minute, func() { s.chiudi.Do(func() { close(s.fine) }) })
 	return s
 }
 
@@ -269,7 +289,14 @@ func finestra(a Ambiente, apri bool) error {
 		s.timer.Stop()
 		fmt.Println(tr("Apri questo indirizzo nel browser: %s", url))
 	}
-	go http.Serve(l, s)
-	<-s.fine
-	return nil
+	// Niente limite sulla durata delle risposte: /vivo resta aperto finché c'è la pagina.
+	h := &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second}
+	guasto := make(chan error, 1)
+	go func() { guasto <- h.Serve(l) }()
+	select {
+	case <-s.fine:
+		return nil
+	case err := <-guasto:
+		return err
+	}
 }

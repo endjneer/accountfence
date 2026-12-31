@@ -1,0 +1,7 @@
+version: "2"
+linters:
+  exclusions:
+    rules:
+      # Nei test un errore di preparazione fa comunque fallire il controllo che segue.
+      - path: _test\.go
+        linters: [errcheck]

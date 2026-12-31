@@ -69,7 +69,7 @@ func (a Ambiente) collegaCronologia(p Profilo, dir string) {
 		if t == vera || !dentro(t, a.Dati) {
 			return
 		}
-		os.Remove(link) // la cartella è passata a un altro profilo
+		_ = os.Remove(link) // la cartella è passata a un altro profilo
 	} else if _, err := os.Lstat(link); err == nil {
 		return
 	}
@@ -78,7 +78,7 @@ func (a Ambiente) collegaCronologia(p Profilo, dir string) {
 	}
 	// Un errore qui toglie solo l'elenco delle conversazioni passate: Claude parte lo stesso.
 	if os.MkdirAll(vera, 0o700) == nil && os.MkdirAll(filepath.Dir(link), 0o700) == nil {
-		collegaCartella(vera, link)
+		_ = collegaCartella(vera, link)
 	}
 }
 
@@ -141,8 +141,8 @@ func leggiSettings(valore string) (map[string]any, error) {
 // perché l'estensione gira lì.
 func (a Ambiente) fileVSCode() []string {
 	var basi []string
-	switch {
-	case runtime.GOOS == "windows":
+	switch runtime.GOOS {
+	case "windows":
 		for _, n := range []string{"Code", "Code - Insiders", "VSCodium", "Cursor"} {
 			basi = append(basi, filepath.Join(os.Getenv("APPDATA"), n, "User"))
 		}
@@ -223,8 +223,12 @@ func (a Ambiente) vscode(collega bool) ([]string, error) {
 				return fatti, err
 			}
 		}
-		if err := os.WriteFile(f, []byte(nuovo), 0o644); err != nil {
-			return fatti, err
+		// Se la sostituzione non riesce (su Windows, file aperto da un altro programma) si riscrive
+		// il file sul posto: la copia di riserva c'è già.
+		if scriviFile(f, []byte(nuovo), 0o644) != nil {
+			if err := os.WriteFile(f, []byte(nuovo), 0o644); err != nil {
+				return fatti, err
+			}
 		}
 		fatti = append(fatti, f)
 	}
@@ -255,14 +259,19 @@ func (a Ambiente) statoVSCode() string {
 func impostaChiave(t, chiave, valore string) (string, error) {
 	vj, _ := json.Marshal(valore)
 	riga := fmt.Sprintf("%q: %s", chiave, vj)
-	i := saltaVuoti(t, len(t)-len(strings.TrimPrefix(t, "\ufeff")))
+	rotto := errf("il file delle impostazioni non è valido: correggilo in VS Code e riprova")
+	bom := len(t) - len(strings.TrimPrefix(t, "\ufeff"))
+	i := saltaVuoti(t, bom)
 	if i == len(t) {
 		if valore == "" {
 			return t, nil
 		}
+		// Dopo un commento lasciato aperto l'oggetto aggiunto finirebbe dentro il commento.
+		if saltaVuoti(t+"{", bom) != len(t) {
+			return t, rotto
+		}
 		return t + "{\n    " + riga + "\n}\n", nil
 	}
-	rotto := errf("il file delle impostazioni non è valido: correggilo in VS Code e riprova")
 	if t[i] != '{' {
 		return t, rotto
 	}

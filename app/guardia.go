@@ -53,7 +53,7 @@ func (a Ambiente) stato() string {
 		return "\x1b[1;31m⛔ " + tr("ACCOUNT SBAGLIATO: %s (atteso %s)", e, p.Email) + "\x1b[0m"
 	}
 	var r, g, b int
-	fmt.Sscanf(p.Colore, "#%02x%02x%02x", &r, &g, &b)
+	_, _ = fmt.Sscanf(p.Colore, "#%02x%02x%02x", &r, &g, &b)
 	return fmt.Sprintf("\x1b[1;38;2;%d;%d;%dm● %s\x1b[0m · %s", r, g, b, p.Nome, p.Email)
 }
 
