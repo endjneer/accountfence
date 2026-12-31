@@ -29,7 +29,7 @@ func TestSetKey(t *testing.T) {
 		}
 	}
 	// After an unclosed comment the added object would end up commented out.
-	for _, s := range []string{"[1]", "{", "{\"a\" 1}", "{\"a\": \"b}", "{\"a\": 1 \"b\": 2}", "{\"a\":}", "/* aperto", "// senza a capo"} {
+	for _, s := range []string{"[1]", "{", "{\"a\" 1}", "{\"a\": \"b}", "{\"a\": 1 \"b\": 2}", "{\"a\":}", "/* aperto", "// senza a capo", `{"a":1,"k":"v",`, `{"k":"v"} x`} {
 		if x, err := setKey(s, "k", "v"); err == nil {
 			t.Errorf("accepted %q -> %q", s, x)
 		}
