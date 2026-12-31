@@ -1,0 +1,5 @@
+# Stessi fine riga ovunque: script e test non funzionano con quelli di Windows.
+* text=auto eol=lf
+*.png binary
+*.icns binary
+*.woff2 binary
