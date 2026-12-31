@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AccountFence: più account Claude Code sullo stesso computer, senza mescolarli</title>
+<meta name="description" content="Un'app gratuita e open source che tiene separati i tuoi account Claude Code sullo stesso computer. Ognuno ha il suo login, la sua cronologia, le sue impostazioni e le sue cartelle, e il Claude di un account non vede i file dell'altro.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AccountFence: più account Claude Code sullo stesso computer, senza mescolarli">
+<meta property="og:description" content="L'account di lavoro e quello personale sullo stesso computer, ognuno con il suo login, la sua cronologia e le sue cartelle. Open source, licenza MIT.">
+<meta property="og:image" content="window-it-light.png">
+<meta property="og:image:alt" content="La finestra di AccountFence con un account personale e uno di lavoro">
+<meta property="og:locale" content="it">
+<meta property="og:locale:alternate" content="en">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f3f3f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131316" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="accountfence.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="index.html">
+<link rel="alternate" hreflang="it" href="it.html">
+<link rel="preload" href="figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Vai al contenuto</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="accountfence.svg" alt="" width="30" height="30">AccountFence</a>
+    <nav aria-label="Sezioni">
+      <a href="#why">Perché</a>
+      <a href="#how">Come funziona</a>
+      <a href="#vscode">VS Code</a>
+      <a href="#download">Download</a>
+      <a href="#limits">Limiti</a>
+      <a href="#faq">Domande</a>
+    </nav>
+    <a class="lang" href="index.html" lang="en" hreflang="en">English</a>
+    <a class="btn small" href="https://github.com/endjneer/accountfence">GitHub</a>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <div class="wrap">
+    <div>
+      <h1>Un computer. Più account Claude Code. <span class="b">In mezzo,</span> <span class="o">un recinto.</span></h1>
+      <p class="lede">Per esempio un account di lavoro e uno personale. Ognuno ha il suo login, la sua cronologia, le sue impostazioni e le sue cartelle, e il Claude di un account non vede i file dell'altro. Tu apri tutto come sempre: il limite vale solo per Claude.</p>
+      <div class="cta">
+        <a class="btn go" href="#download">Scarica</a>
+        <a class="btn" href="https://github.com/endjneer/accountfence">Vedi su GitHub</a>
+      </div>
+      <p class="runs">Funziona su <b>Mac, Linux, WSL e Windows</b>, nel terminale e con l'estensione di Claude per VS Code. Gratuito e open source (licenza MIT).</p>
+    </div>
+
+    <div class="demo" role="group" aria-label="Illustrazione: due account con e senza AccountFence">
+      <input class="vh" type="radio" name="fence" id="f-off">
+      <input class="vh" type="radio" name="fence" id="f-on" checked>
+      <div class="seg">
+        <label for="f-off">Una sola <span class="mono">~/.claude</span></label>
+        <label for="f-on">Con AccountFence</label>
+      </div>
+      <div class="stage">
+        <div class="plot plot-p"></div><div class="plot plot-w"></div><div class="plot plot-mix"></div>
+        <div class="fence" aria-hidden="true"></div>
+
+        <div class="who who-p"><span class="badge p" aria-hidden="true">P</span><div><b>Personale</b><span class="mail">sam@example.com</span></div></div>
+        <span class="chip p r2">login</span>
+        <span class="chip p r3 x">cronologia</span>
+        <span class="chip p r4 x">memoria</span>
+        <span class="chip p r5 x">plugin</span>
+        <span class="chip p r6">impostazioni</span>
+        <span class="chip p r7 mono">~/Claude/<wbr>Personale</span>
+        <p class="note p">Claude vede solo questo lato</p>
+
+        <div class="who who-w"><span class="badge w" aria-hidden="true">L</span><div><b>Lavoro</b><span class="mail">sam@company.example</span></div></div>
+        <span class="chip w r2">login</span>
+        <span class="chip w r3 x">cronologia</span>
+        <span class="chip w r4 x">memoria</span>
+        <span class="chip w r5 x">plugin</span>
+        <span class="chip w r6">impostazioni</span>
+        <span class="chip w r7 mono">~/Claude/<wbr>Lavoro</span>
+        <p class="note w">Claude vede solo questo lato</p>
+
+        <p class="note mix">Senza recinto: cronologia, memoria e plugin si mescolano, e ciascun Claude può leggere entrambe le cartelle.</p>
+      </div>
+      <p class="cap">È un'illustrazione, non l'app. Passa da una voce all'altra per vedere cosa cambia.</p>
+    </div>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <p class="eyebrow">Perché serve</p>
+    <h2>Sullo stesso computer due account si mescolano in tre modi.</h2>
+    <ul class="blend">
+      <li><h3><code>/login</code> usa l'account già aperto nel browser</h3><p>Se è quello sbagliato, Claude Code si collega all'account sbagliato senza avvisare.</p></li>
+      <li><h3>Una sessione remota appartiene all'account, non alla cartella</h3><p>Un progetto personale può comparire tra le sessioni dell'account di lavoro.</p></li>
+      <li><h3>Con una sola <code>~/.claude</code> tutto si mescola</h3><p>Cronologia, memoria e plugin finiscono nello stesso posto, qualunque account volessi usare.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <p class="eyebrow">Come funziona</p>
+    <h2>Dai un nome agli account, assegna le cartelle, premi Apri Claude.</h2>
+    <div class="how">
+      <ol class="steps">
+        <li><h3>Apri AccountFence</h3><p>Dal menu delle applicazioni. In WSL scrivi <code>accountfence</code> nel terminale.</p></li>
+        <li><h3>Segui la procedura guidata, una volta sola</h3>
+          <dl>
+            <div><dt>Nomi.</dt> <dd>Un nickname e un colore per ogni account, quanti ne vuoi. Se sul computer c'è già un account collegato, viene riconosciuto e conserva la sua cronologia.</dd></div>
+            <div><dt>Email e cartelle.</dt> <dd>L'email di ogni account e dove tieni i suoi progetti. Se non cambi nulla usa <code>~/Claude/NICKNAME</code>.</dd></div>
+            <div><dt>Login.</dt> <dd>Un account alla volta. Se nel browser era aperto quello sbagliato, te lo dice.</dd></div>
+            <div><dt>Fine.</dt> <dd>Se usi VS Code puoi collegarlo subito.</dd></div>
+          </dl>
+        </li>
+        <li><h3>Premi Apri Claude accanto a una cartella</h3><p>Claude parte con l'account di quella cartella. Due account possono lavorare insieme.</p></li>
+        <li><h3>Al resto pensa il recinto</h3><p>Su Mac, Linux e WSL una sandbox nasconde i file degli altri account a Claude e a ogni comando che lancia. Con l'account sbagliato Claude non parte e i messaggi sono bloccati.</p></li>
+      </ol>
+      <figure class="shot">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="window-it-dark.png">
+          <img src="window-it-light.png" width="1520" height="1486" loading="lazy" alt="La finestra di AccountFence: un account Personale e un account Lavoro, entrambi collegati, ognuno con la sua cartella e il pulsante per aprire Claude. Sotto, VS Code risulta collegato.">
+        </picture>
+        <figcaption>La finestra vera: in alto scegli la lingua (italiano o inglese) e l'aspetto chiaro o scuro. Aggiungi account ne crea un altro; Modifica cambia nickname, colore e cartelle.</figcaption>
+      </figure>
+    </div>
+
+    <div class="tbl">
+      <table>
+        <caption>Cosa separa</caption>
+        <thead><tr><th scope="col"><span class="vh">Cosa</span></th><th scope="col">Mac, Linux, WSL</th><th scope="col">Windows</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Login, cronologia, memoria, plugin, impostazioni</th><td data-l="Mac, Linux, WSL"><span class="yes">Sì</span></td><td data-l="Windows"><span class="yes">Sì</span></td></tr>
+          <tr><th scope="row">Account sbagliato: Claude non parte e i messaggi sono bloccati</th><td data-l="Mac, Linux, WSL"><span class="yes">Sì</span></td><td data-l="Windows"><span class="yes">Sì</span></td></tr>
+          <tr><th scope="row">File degli altri account</th><td data-l="Mac, Linux, WSL"><b>Sandbox:</b> per Claude e per ogni comando che lancia non esistono</td><td data-l="Windows">Regole e controlli, più deboli. <a href="#limits">Vedi i limiti</a></td></tr>
+          <tr><th scope="row">Login GitHub (<code>gh</code>)</th><td data-l="Mac, Linux, WSL">A scelta, per account</td><td data-l="Windows">A scelta, per account</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="vscode">
+  <div class="wrap vs">
+    <div>
+      <p class="eyebrow">VS Code</p>
+      <h2>L'account lo decide la cartella che apri.</h2>
+      <p class="sub">Premi Collega VS Code (o lancia <code>accountfence vscode collega</code>), poi in VS Code esegui "Developer: Reload Window". Da quel momento l'estensione di Claude usa l'account a cui appartiene la cartella aperta, con la stessa protezione del terminale.</p>
+      <ul class="ticks">
+        <li><b>Cartella non assegnata, o account da collegare:</b> Claude non risponde e mostra il motivo. Il login si fa dall'app, non dal pannello di VS Code.</li>
+        <li><b>Cosa perdi:</b> Claude non può leggere i terminali e le schede aperte di VS Code. È un limite dell'estensione quando la avvia un altro programma.</li>
+        <li><b>Lascia spento "Use Terminal"</b> nelle impostazioni dell'estensione: non passa da AccountFence.</li>
+        <li><b>Cambia una sola riga di <code>settings.json</code>.</b> L'originale resta accanto, come <code>.bak-accountfence</code>.</li>
+      </ul>
+    </div>
+    <div class="wins" role="img" aria-label="Illustrazione: tre finestre di VS Code. Quella aperta sulla cartella Personale usa l'account Personale, quella sulla cartella Lavoro usa l'account Lavoro, e in una cartella non assegnata Claude non risponde.">
+      <div class="win p" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span class="mono">~/Claude/<wbr>Personale</span></div><div class="body"><span class="badge p">P</span><p>Claude risponde come <b>Personale</b></p></div></div>
+      <div class="win w" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span class="mono">~/Claude/<wbr>Lavoro</span></div><div class="body"><span class="badge w">L</span><p>Claude risponde come <b>Lavoro</b></p></div></div>
+      <div class="win n" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span class="mono">~/altra-cartella</span></div><div class="body"><span class="badge n">?</span><p>Cartella non assegnata: <b>Claude non risponde</b> e mostra il motivo</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <p class="eyebrow">Download</p>
+    <h2>Scegli il tuo sistema.</h2>
+    <p class="sub">Versione 0.6.1. Serve <a href="https://code.claude.com/docs/en/setup">Claude Code</a> già installato.</p>
+    <div class="plats">
+      <div class="plat" data-os="mac">
+        <h3>Mac <span class="tag" hidden>Il tuo sistema</span></h3>
+        <p class="kind">Apple silicon e Intel · 6 MB</p>
+        <a class="btn go" href="https://github.com/endjneer/accountfence/releases/download/v0.6.1/accountfence-0.6.1-mac.tar.gz">Scarica <span class="vh">Mac: </span><span class="mono">accountfence-0.6.1-mac.tar.gz</span></a>
+        <pre><code>bash install-mac.sh</code></pre><p>Estrai l'archivio e nel Terminale lancia questo comando dalla cartella estratta. L'app finisce in <code>~/Applications</code>. Non ha la firma a pagamento di Apple: lo script la firma solo per il tuo Mac, quindi non va copiata su altri Mac.</p>
+      </div>
+      <div class="plat" data-os="win">
+        <h3>Windows <span class="tag" hidden>Il tuo sistema</span></h3>
+        <p class="kind">Programma di installazione · 6 MB</p>
+        <a class="btn go" href="https://github.com/endjneer/accountfence/releases/download/v0.6.1/AccountFence-0.6.1-Setup.exe">Scarica <span class="vh">Windows: </span><span class="mono">AccountFence-0.6.1-Setup.exe</span></a>
+        <p>Avvia il programma di installazione. Non è firmato, quindi SmartScreen mostra un avviso. Su Windows la protezione dei file è più debole: prima <a href="#limits">leggi i limiti</a>.</p>
+      </div>
+      <div class="plat" data-os="linux">
+        <h3>Ubuntu, Debian, WSL <span class="tag" hidden>Il tuo sistema</span></h3>
+        <p class="kind">Pacchetto <code>.deb</code> · 3 MB</p>
+        <a class="btn go" href="https://github.com/endjneer/accountfence/releases/download/v0.6.1/accountfence_0.6.1_amd64.deb">Scarica <span class="vh">Ubuntu, Debian, WSL: </span><span class="mono">accountfence_0.6.1_amd64.deb</span></a>
+        <a class="alt" href="https://github.com/endjneer/accountfence/releases/download/v0.6.1/accountfence_0.6.1_arm64.deb">Versione ARM: <span class="mono">accountfence_0.6.1_arm64.deb</span></a>
+        <pre><code>sudo apt install ./accountfence_0.6.1_amd64.deb</code></pre><p>Lancia questo comando nella cartella in cui hai salvato il file. Su Ubuntu 23.10 e successivi usa questo pacchetto: installa l'autorizzazione AppArmor che serve alla sandbox.</p>
+      </div>
+      <div class="plat" data-os="linux">
+        <h3>Altre distribuzioni Linux <span class="tag" hidden>Il tuo sistema</span></h3>
+        <p class="kind">Archivio <code>.tar.gz</code> · 3 MB</p>
+        <a class="btn go" href="https://github.com/endjneer/accountfence/releases/download/v0.6.1/accountfence-0.6.1-linux-amd64.tar.gz">Scarica <span class="vh">Altre distribuzioni Linux: </span><span class="mono">accountfence-0.6.1-linux-amd64.tar.gz</span></a>
+        <a class="alt" href="https://github.com/endjneer/accountfence/releases/download/v0.6.1/accountfence-0.6.1-linux-arm64.tar.gz">Versione ARM: <span class="mono">accountfence-0.6.1-linux-arm64.tar.gz</span></a>
+        <pre><code>./install.sh</code></pre><p>Installa <code>bubblewrap</code>, estrai l'archivio e lancia lo script.</p>
+      </div>
+    </div>
+    <p class="more"><a href="https://github.com/endjneer/accountfence/releases">Tutte le versioni</a> · <a href="https://github.com/endjneer/accountfence/releases/download/v0.6.1/SHA256SUMS.txt">Codici di controllo (SHA256SUMS.txt)</a> · <a href="https://github.com/endjneer/accountfence">Codice sorgente su GitHub</a></p>
+  </div>
+</section>
+
+<section id="limits">
+  <div class="wrap">
+    <p class="eyebrow">I limiti, detti chiaramente</p>
+    <h2>È un recinto, non una cassaforte.</h2>
+    <div class="limits">
+      <h3>Protegge dagli errori, non da un programma che voglia aggirarlo apposta.</h3>
+      <p>AccountFence serve a non ritrovarsi con l'account sbagliato nel progetto sbagliato. Non è una barriera di sicurezza contro software ostile.</p>
+      <h3>Su Windows la protezione dei file è più debole.</h3>
+      <p>Claude Code non ha una sandbox per Windows. AccountFence vieta a Claude di leggere e modificare i file degli altri account e ferma i comandi che ne nominano il percorso, ma un programma o uno script che li raggiunge in altro modo non viene fermato. Per una separazione vera usa WSL2 e installa lì il pacchetto <code>.deb</code>: la finestra si apre comunque nel browser di Windows.</p>
+    </div>
+    <ul class="know">
+      <li><b>Avvia Claude da AccountFence.</b> Il comando <code>claude</code> da solo e l'app desktop di Claude non passano dal recinto e vedono tutto.</li>
+      <li><b>Le cartelle non assegnate sono visibili a tutti gli account,</b> compresi <code>/tmp</code> e, in WSL, il disco <code>C:</code>.</li>
+      <li><b>Chiavi SSH e configurazione di git sono in comune.</b> <code>gh</code> è separato solo se lo scegli.</li>
+      <li><b>Togliere un account non cancella nulla,</b> ma le sue cartelle non sono più nascoste agli altri.</li>
+      <li><b>Su Linux <code>sudo</code> non funziona dentro Claude,</b> e su Mac potrebbe non funzionare. Lancia quei comandi dal tuo terminale.</li>
+      <li><b>Su Mac, dentro Claude non funzionano gli strumenti che creano una loro sandbox</b> (<code>/sandbox</code>, Homebrew da sorgente, <code>xcodebuild</code>). I login di tutti gli account stanno nello stesso Portachiavi, protetto da macOS ma non dalla sandbox.</li>
+    </ul>
+    <p class="need">L'elenco completo è nel <a href="https://github.com/endjneer/accountfence/blob/main/README.it.md#da-sapere">README</a>.</p>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <p class="eyebrow">Domande frequenti</p>
+    <h2>Risposte brevi.</h2>
+    <div class="faq">
+      <details><summary>Invia i miei dati da qualche parte?</summary><p>No. Nulla viene inviato altrove: la finestra è una pagina servita solo su <code>127.0.0.1</code>, protetta da un codice casuale, e quando la chiudi il programma termina.</p></details>
+      <details><summary>Uso già Claude Code. Perdo la cronologia?</summary><p>No. Se sul computer c'è già un account collegato, la procedura guidata lo riconosce e ne conserva la cronologia.</p></details>
+      <details><summary>Due account possono lavorare nello stesso momento?</summary><p>Sì. Apri Claude in una cartella di ciascun account e lavorano fianco a fianco.</p></details>
+      <details><summary>Posso avere più di due account?</summary><p>Sì, quanti ne vuoi. Ognuno ha un nickname, un colore e le sue cartelle.</p></details>
+      <details><summary>Cambia il modo in cui apro i miei file?</summary><p>No. Tu apri tutto come sempre: il limite vale solo per Claude.</p></details>
+      <details><summary>Se disinstallo, che fine fanno i dati?</summary><p>La disinstallazione non li cancella. L'elenco degli account sta in <code>~/.config/accountfence</code>, login e cronologia in <code>~/.local/share/accountfence/profili</code>; su Windows è tutto sotto <code>%LOCALAPPDATA%\AccountFence</code>. Se avevi collegato VS Code su Linux o Mac, scollegalo prima di disinstallare.</p></details>
+      <details><summary>Si può usare da terminale?</summary><p>Sì. <code>accountfence aiuto</code> elenca i comandi, che hanno anche il nome inglese; <code>accountfence verifica</code> controlla che gli account siano separati.</p></details>
+      <details><summary>È un prodotto di Anthropic?</summary><p>No. AccountFence è un progetto indipendente, non affiliato ad Anthropic né approvato da Anthropic. "Claude" è un marchio di Anthropic.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="wrap">
+    <h2>Ogni account dal suo lato.</h2>
+    <p class="sub">Gratuito, open source, e basta una procedura guidata.</p>
+    <div class="cta">
+      <a class="btn go" href="#download">Scarica</a>
+      <a class="btn" href="https://github.com/endjneer/accountfence">Vedi su GitHub</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>AccountFence è distribuito con <a href="https://github.com/endjneer/accountfence/blob/main/LICENSE">licenza MIT</a>. Il font Figtree ha la licenza <a href="figtree-OFL.txt">SIL Open Font</a>.</p>
+    <p>Progetto indipendente, non affiliato ad Anthropic né approvato da Anthropic. "Claude" è un marchio di Anthropic.</p>
+    <p><a href="https://github.com/endjneer/accountfence">github.com/endjneer/accountfence</a> · <a href="index.html" lang="en" hreflang="en">English</a></p>
+  </div>
+</footer>
+<script>
+// Marks the card for the visitor's system. Every link works without it.
+(function () {
+  var p = (navigator.userAgentData && navigator.userAgentData.platform || navigator.platform || "") + " " + navigator.userAgent;
+  if (/Android|iPhone|iPad/i.test(p)) return;
+  var os = /Mac/i.test(p) ? "mac" : /Win/i.test(p) ? "win" : /Linux|X11/i.test(p) ? "linux" : "";
+  document.querySelectorAll('.plat[data-os="' + os + '"]').forEach(function (c) {
+    c.classList.add("mine");
+    c.querySelector(".tag").hidden = false;
+  });
+})();
+</script>
+</body>
+</html>

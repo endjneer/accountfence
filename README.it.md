@@ -12,8 +12,8 @@ procedura guidata ti fa dare un nickname a ogni account e lo collega.
 > Progetto indipendente, non affiliato ad Anthropic né approvato da Anthropic. "Claude" è un marchio di Anthropic.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
-  <img src="docs/window-light.png" alt="La finestra di AccountFence con un account personale e uno di lavoro" width="760">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/window-it-dark.png">
+  <img src="docs/window-it-light.png" alt="La finestra di AccountFence con un account personale e uno di lavoro" width="760">
 </picture>
 
 ## Perché serve
