@@ -1,6 +1,6 @@
 # AccountFence
 
-[English](README.md) · **Italiano**
+[English](README.md) · **Italiano** · [accountfence.dev](https://accountfence.dev/it.html)
 
 Usa più account Claude Code sullo stesso computer senza mescolarli. Per esempio uno di lavoro e uno
 personale: ognuno ha il suo login, la sua cronologia, le sue impostazioni e le sue cartelle, e il Claude
