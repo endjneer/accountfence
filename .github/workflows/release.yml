@@ -18,7 +18,7 @@ jobs:
     env:
       V: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with: { go-version: stable, cache: false }
       - run: bash app/packaging/mac.sh "$V"
@@ -33,7 +33,7 @@ jobs:
       V: ${{ inputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with: { go-version: stable, cache: false }
       - uses: actions/download-artifact@v4
