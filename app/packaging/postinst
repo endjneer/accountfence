@@ -1,7 +1,15 @@
 #!/bin/sh
 set -e
-# The AppArmor profile is needed only where Ubuntu restricts user namespaces; elsewhere it would not parse.
-if [ "$1" = configure ] && [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-  install -m 644 /usr/share/accountfence/apparmor /etc/apparmor.d/accountfence
-  apparmor_parser -r /etc/apparmor.d/accountfence || echo "accountfence: profilo AppArmor non caricato, riavvia il computer" >&2
-fi
+# The profile needs AppArmor 4, which came with the block on sandboxes (Ubuntu 23.10). An older one
+# cannot read it, and its service would fail at every start of the computer.
+# "triggered": AppArmor was updated after us, for example by moving to a newer Ubuntu.
+case "$1" in configure|triggered)
+  if [ -e /etc/apparmor.d/abi/4.0 ]; then
+    install -m 644 /usr/share/accountfence/apparmor /etc/apparmor.d/accountfence
+    if [ -d /sys/kernel/security/apparmor ]; then
+      apparmor_parser -r /etc/apparmor.d/accountfence || echo "accountfence: AppArmor profile not loaded, restart the computer" >&2
+    fi
+  else
+    rm -f /etc/apparmor.d/accountfence
+  fi
+esac

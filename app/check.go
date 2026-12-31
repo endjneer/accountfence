@@ -3,9 +3,52 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
-	"strings"
+	"strconv"
+	"time"
 )
+
+// probeVar asks the guard to stop the message, whatever it is, and to take away a file.
+const probeVar = "ACCOUNTFENCE_PROBE"
+
+func (a Environment) probeFile(p Profile, name string) string {
+	return filepath.Join(a.configDir(p), "probe-"+filepath.Base(name))
+}
+
+// runsHooks sends Claude a message that the guard must stop. The settings of a company win over ours, and
+// can leave out the hooks that are not its own. Should the message leave, nobody answers at that address.
+// Not all versions of Claude write why a message was stopped: a file tells whether the guard was there.
+func (a Environment) runsHooks(r Registry, p Profile, settings string) bool {
+	bin, err := findClaude(a.Home)
+	if err != nil {
+		return false
+	}
+	// The hooks, the plugins and the servers of the account have nothing to do with this.
+	c, err := a.command(r, p, []string{bin, "-p", "x", "--setting-sources", "project", "--strict-mcp-config", "--settings", settings})
+	if err != nil {
+		return false
+	}
+	c.Dir = a.configDir(p)
+	name := strconv.FormatInt(time.Now().UnixNano(), 36)
+	f := a.probeFile(p, name)
+	if err := os.WriteFile(f, nil, 0o600); err != nil {
+		return false
+	}
+	defer func() { _ = os.Remove(f) }()
+	c.Env = append(c.Env, probeVar+"="+name, "ANTHROPIC_API_KEY=x", "ANTHROPIC_BASE_URL=http://127.0.0.1:1", "CLAUDE_CODE_MAX_RETRIES=0", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "CLAUDE_CODE_SKIP_PROMPT_HISTORY=1")
+	c.WaitDelay = time.Second
+	hideWindow(c)
+	stop := time.AfterFunc(time.Minute, func() { _ = c.Process.Kill() })
+	defer stop.Stop()
+	_ = c.Run() // it ends with an error or without, depending on the version
+	return !exists(f)
+}
+
+// noChecks is what to say when runsHooks gives false.
+func noChecks() string {
+	return tr("Claude does NOT run the checks at every message: the settings of your company may forbid it")
+}
 
 // check tests the separation profile by profile, by actually entering the sandbox.
 func (a Environment) check() (int, error) {
@@ -30,8 +73,16 @@ func (a Environment) check() (int, error) {
 	}
 	for _, p := range r.Profiles {
 		fmt.Println(p.Name)
-		e := a.actualEmail(r, p)
-		report(strings.EqualFold(e, p.Email), tr("account: %s", p.Email), accountMessage(p, e))
+		if err := a.checkAccount(r, p); err != nil {
+			report(false, "", err.Error())
+		} else {
+			report(true, tr("account: %s", p.Email), "")
+		}
+		f, err := a.settings(r, p, "")
+		report(err == nil && a.runsHooks(r, p, f), tr("Claude runs the checks at every message"), noChecks())
+		for _, f := range p.missing() {
+			report(false, "", tr("%s is not there. If you moved it, every account can see it: choose it again in AccountFence", f))
+		}
 		// A registry edited by hand can have a profile without folders.
 		if runtime.GOOS == "windows" || len(p.Folders) == 0 {
 			continue
@@ -44,9 +95,11 @@ func (a Environment) check() (int, error) {
 			out, err := c.Output()
 			return err == nil && len(out) > 0
 		}
-		c, err := a.command(r, p, []string{"test", "-w", p.Folders[0]})
-		report(err == nil && c.Run() == nil, tr("works in %s", p.Folders[0]), tr("cannot write in %s", p.Folders[0]))
-		for _, v := range append(a.forbidden(r, p), a.otherConfigs(p)...) {
+		if f := p.Folders[0]; exists(f) {
+			c, err := a.command(r, p, []string{"test", "-w", f})
+			report(err == nil && c.Run() == nil, tr("works in %s", f), tr("cannot write in %s", f))
+		}
+		for _, v := range a.hidden(r, p) {
 			i, err := os.Stat(v)
 			if err != nil {
 				continue

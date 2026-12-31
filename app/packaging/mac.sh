@@ -14,7 +14,8 @@ app="$disk/AccountFence.app"
 mkdir -p dist "$app/Contents/MacOS" "$app/Contents/Resources"
 for arch in amd64 arm64; do
   CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$V" -o "$work/go-$arch" .
-  swiftc -O -target "${arch/amd64/x86_64}-apple-macos12" -o "$work/swift-$arch" packaging/AccountFenceApp.swift
+  # The page needs the WebKit of 13.1, and Go supports nothing older than 13. Same number in Info.plist.
+  swiftc -O -target "${arch/amd64/x86_64}-apple-macos13.1" -o "$work/swift-$arch" packaging/AccountFenceApp.swift
 done
 lipo -create -output "$app/Contents/MacOS/accountfence" "$work/go-amd64" "$work/go-arm64"
 # The names differ by more than letter case, which the Mac disk ignores.

@@ -3,15 +3,20 @@
 package main
 
 import (
+	"cmp"
+	"context"
 	"os"
 	"os/exec"
 	"strings"
 	"syscall"
+	"time"
 )
 
 const sys32 = "/mnt/c/Windows/System32/"
 
 func hideWindow(*exec.Cmd) {}
+
+func attachConsole() {}
 
 func linkFolder(actual, link string) error { return os.Symlink(actual, link) }
 
@@ -32,8 +37,36 @@ func spawn(argv ...string) error {
 	if err := c.Start(); err != nil {
 		return err
 	}
-	go func() { _ = c.Wait() }() // only to avoid leaving a zombie process
-	return nil
+	// What cannot open ends at once, with an error.
+	ended := make(chan error, 1)
+	go func() { ended <- c.Wait() }()
+	select {
+	case err := <-ended:
+		return err
+	case <-time.After(time.Second):
+		return nil
+	}
+}
+
+// useShellPath takes the PATH of the user's shell. The terminals opened from the window run this program
+// directly, without what ~/.bashrc adds: Claude would not find the Node of nvm and what comes with it.
+func useShellPath() {
+	const mark = "accountfence:"
+	options := "-ic"
+	if wslDistro() != "" {
+		options = "-lic" // there the first shell of a terminal is the one that reads ~/.profile too
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c := exec.CommandContext(ctx, cmp.Or(os.Getenv("SHELL"), "/bin/bash"), options, `echo; echo "`+mark+`$PATH"`)
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // it must not take the terminal from us
+	c.WaitDelay = time.Second
+	out, _ := c.Output() // without an answer PATH stays as it is
+	for _, line := range strings.Split(string(out), "\n") {
+		if v, ok := strings.CutPrefix(line, mark); ok && v != "" {
+			_ = os.Setenv("PATH", v)
+		}
+	}
 }
 
 // openTerminal opens a terminal window that runs this program with the given arguments.
@@ -51,8 +84,8 @@ func openTerminal(args ...string) error {
 		{"xfce4-terminal", "--disable-server", "-x"}, {"mate-terminal", "-x"}, {"kitty"}, {"alacritty", "-e"},
 		{"foot"}, {"x-terminal-emulator", "-e"}, {"xterm", "-e"},
 	} {
-		if b, err := exec.LookPath(t[0]); err == nil {
-			return spawn(append(append([]string{b}, t[1:]...), cmd...)...)
+		if b, err := exec.LookPath(t[0]); err == nil && spawn(append(append([]string{b}, t[1:]...), cmd...)...) == nil {
+			return nil
 		}
 	}
 	return errf("no terminal found. Open yours and type: accountfence %s", strings.Join(args, " "))
@@ -60,11 +93,13 @@ func openTerminal(args ...string) error {
 
 func openPage(url string) error {
 	if wslDistro() != "" {
+		// Windows looks once a second for the ports opened here: before that the page would not be found.
+		time.Sleep(1500 * time.Millisecond)
 		return spawn(sys32+"rundll32.exe", "url.dll,FileProtocolHandler", url)
 	}
 	for _, b := range []string{"google-chrome", "chromium", "microsoft-edge", "brave-browser"} {
-		if p, err := exec.LookPath(b); err == nil {
-			return spawn(p, "--app="+url)
+		if p, err := exec.LookPath(b); err == nil && spawn(p, "--app="+url) == nil {
+			return nil
 		}
 	}
 	return spawn("xdg-open", url)

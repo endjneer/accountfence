@@ -35,6 +35,7 @@ let italian = [
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     var item: NSStatusItem!
     var window: NSWindow?
+    var address: URL?
     var server: Process?
     var opened = false
     var listing = Listing()
@@ -154,9 +155,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         menu.addItem(.separator())
         add(menu, "Open AccountFence", #selector(showWindow))
-        if #available(macOS 13, *) {
-            add(menu, "Open at login", #selector(toggleLogin)).state = SMAppService.mainApp.status == .enabled ? .on : .off
-        }
+        add(menu, "Open at login", #selector(toggleLogin)).state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(.separator())
         menu.addItem(withTitle: t("Quit AccountFence"), action: #selector(NSApplication.terminate), keyEquivalent: "q")
     }
@@ -169,13 +168,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
 
     @objc func toggleLogin() {
-        guard #available(macOS 13, *) else { return }
         setLogin(SMAppService.mainApp.status != .enabled)
         tellLogin()
     }
 
     func setLogin(_ on: Bool) {
-        guard #available(macOS 13, *) else { return }
         let service = SMAppService.mainApp
         do {
             if on { try service.register() } else { try service.unregister() }
@@ -189,13 +186,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     // The settings in the page show the same choice as the menu.
     func tellLogin() {
-        var state = ""
-        if #available(macOS 13, *) {
-            switch SMAppService.mainApp.status {
-            case .enabled: state = "on"
-            case .requiresApproval: state = "blocked"
-            default: state = "off"
-            }
+        let state: String
+        switch SMAppService.mainApp.status {
+        case .enabled: state = "on"
+        case .requiresApproval: state = "blocked"
+        default: state = "off"
         }
         (window?.contentView as? WKWebView)?.evaluateJavaScript("loginState('\(state)')")
     }
@@ -284,6 +279,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         w.setFrameAutosaveName("main")
         window = w
         opened = true
+        address = url
         web.load(URLRequest(url: url))
         NSApp.setActivationPolicy(.regular) // with a window open it is also in the Dock
         NSApp.activate(ignoringOtherApps: true)
@@ -312,9 +308,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if d["quit"] != nil { NSApp.terminate(nil) }
     }
 
-    // The window shows only our page.
+    // The window shows only our page, not those of other programs on this computer.
     func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(action.request.url?.host == "127.0.0.1" ? .allow : .cancel)
+        let u = action.request.url
+        decisionHandler(u?.host == address?.host && u?.port == address?.port ? .allow : .cancel)
     }
 
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) { window?.close() }

@@ -1,14 +1,16 @@
 package main
 
 import (
-	"encoding/json"
+	"cmp"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"slices"
 	"strings"
+	"time"
 )
 
 func (a Environment) currentProfile() (Registry, Profile, error) {
@@ -23,25 +25,119 @@ func (a Environment) currentProfile() (Registry, Profile, error) {
 	return r, r.Profiles[i], nil
 }
 
+// inTime gives an error when a check does not finish. Past the time given to a hook (see settings)
+// Claude goes on without the answer: a disk that does not respond would let everything through.
+func inTime(check func() error) error {
+	done := make(chan error, 1)
+	go func() { done <- check() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(checkTime):
+		return errf("the checks on this session do not finish: maybe a disk is not responding. Try again in a moment")
+	}
+}
+
+// checkTime is less than the time of the hooks and more than the longest wait of the guard.
+var checkTime = 25 * time.Second
+
 // guard is the hook run at every message. An error blocks the message.
 func (a Environment) guard(sandbox bool) error {
 	r, p, err := a.currentProfile()
 	if err != nil {
 		return err
 	}
-	if e := a.actualEmail(r, p); !strings.EqualFold(e, p.Email) {
-		return errors.New(accountMessage(p, e))
+	if f := os.Getenv(probeVar); f != "" {
+		return errors.Join(errors.New("probe"), os.Remove(a.probeFile(p, f))) // see runsHooks
+	}
+	if err := a.checkAccount(r, p); err != nil {
+		return err
+	}
+	dir, _ := os.Getwd() // it can have been deleted
+	found := a.overrides(p, cmp.Or(os.Getenv("CLAUDE_PROJECT_DIR"), dir))
+	// What the settings choose arrives here with the environment of Claude. Those that were there when the
+	// session was opened have no effect: here come a file changed later and the rules of a company.
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		if value != "" && (reLogin.MatchString(name) || slices.Contains(found, kv) && !reOurs.MatchString(name)) {
+			return errf("%s, in the settings of this folder, of the account or of your company, would make Claude use another account. Open the session again from AccountFence or, if that is not enough, take it out of the settings", name)
+		}
+	}
+	// When a session starts Claude reads from this file what to prepare for the commands it runs.
+	if f := os.Getenv("CLAUDE_ENV_FILE"); f != "" {
+		if err := a.prepare(f, p, found); err != nil {
+			return err
+		}
+	}
+	// The folder of this session may have gone to another account in the meantime.
+	if x := r.owner(dir); x != nil && x.ID != p.ID {
+		return errf("%s belongs to the profile %s, not to %s", dir, x.Name, p.Name)
 	}
 	if !sandbox {
 		return nil
 	}
-	// The sandbox is set up at launch: a folder assigned later would stay visible.
-	for _, v := range a.forbidden(r, p) {
-		if entries, err := os.ReadDir(v); err == nil && len(entries) > 0 {
-			return errf("this session can read %s, which belongs to another account. Close it and reopen it from AccountFence", v)
+	// On Mac the sandbox stays as it was at launch: a folder assigned later would still be visible. On
+	// Linux keepHidden hides it in a moment, as it does with what another Claude has just replaced.
+	for _, v := range append(a.forbidden(r, p), a.otherConfigs(p)...) {
+		for start := time.Now(); responds(v) && readable(v); time.Sleep(50 * time.Millisecond) {
+			if time.Since(start) > hidingTime {
+				// Claude's background service stays as it was when the first session that needed it was opened.
+				return errf("this session can read %s, which belongs to another account. Close it and reopen it from AccountFence. If that is not enough, first end the sessions left in the background: accountfence open %s daemon stop --any", v, p.ID)
+			}
 		}
 	}
 	return nil
+}
+
+// reLogin are the variables that count more than the login: the list is in
+// https://code.claude.com/docs/en/authentication#authentication-precedence.
+var reLogin = regexp.MustCompile(`(?i)^(ANTHROPIC_(API_KEY|AUTH_TOKEN|PROFILE|FEDERATION_RULE_ID|IDENTITY_TOKEN(_FILE)?)` +
+	`|CLAUDE_CODE_(OAUTH_TOKEN|USE_(ANTHROPIC_.*|BEDROCK|FOUNDRY|GATEWAY.*|MANTLE|VERTEX)))$`)
+
+// launchVar tells apart the launches: see prepare.
+const launchVar = "ACCOUNTFENCE_LAUNCH"
+
+// prepare writes in the file what the commands of Claude need: the variables emptied by settings, as they
+// were, and a tmux of their own. In the one opened by the user what they start would be out of the fence, and
+// in one opened by them the user would be inside it. Every launch has its own, because tmux goes on after the
+// session, in the sandbox of that time: it would still show what was hidden later.
+func (a Environment) prepare(file string, p Profile, variables []string) error {
+	var lines string
+	if runtime.GOOS != "windows" {
+		d := filepath.Join(cmp.Or(a.tempDir(p), fmt.Sprintf("/tmp/claude-%d", os.Getuid())), filepath.Base(os.Getenv(launchVar)))
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return err
+		}
+		lines = "unset TMUX TMUX_PANE\nexport TMUX_TMPDIR=" + quote(d) + "\n"
+	}
+	for _, kv := range variables {
+		if name, value, _ := strings.Cut(kv, "="); isAccountVar(name) && !reOurs.MatchString(name) {
+			lines += "export " + name + "=" + quote(value) + "\n"
+		}
+	}
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(lines)
+	return errors.Join(err, f.Close())
+}
+
+// hidingTime is more than keepHidden takes to notice a change.
+var hidingTime = 3 * time.Second
+
+// readable tells whether there is something to read: what the sandbox hides does not open or is empty.
+func readable(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	if names, _ := f.Readdirnames(1); len(names) > 0 {
+		return true
+	}
+	n, _ := f.Read(make([]byte, 1))
+	return n > 0
 }
 
 func (a Environment) status() string {
@@ -49,72 +145,10 @@ func (a Environment) status() string {
 	if err != nil {
 		return "\x1b[1;31m⛔ " + err.Error() + "\x1b[0m"
 	}
-	if e := a.signedInEmail(p); e != "" && !strings.EqualFold(e, p.Email) {
+	if e := a.signedInAs(p); e != "" && !strings.EqualFold(e, p.Email) {
 		return "\x1b[1;31m⛔ " + tr("WRONG ACCOUNT: %s (expected %s)", e, p.Email) + "\x1b[0m"
 	}
 	var r, g, b int
 	_, _ = fmt.Sscanf(p.Color, "#%02x%02x%02x", &r, &g, &b)
 	return fmt.Sprintf("\x1b[1;38;2;%d;%d;%dm● %s\x1b[0m · %s", r, g, b, p.Name, p.Email)
-}
-
-var reDrive = regexp.MustCompile(`(^|[^a-z0-9/])/(?:mnt/|cygdrive/)?([a-z])/`)
-
-// mentions tells whether a command names a path, in the forms used by cmd, PowerShell and Git Bash.
-func mentions(text, path, home string) bool {
-	n := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, `\`, "/")) }
-	t, h, v := n(text), n(home), strings.TrimSuffix(n(path), "/")
-	for _, x := range []string{"$env:userprofile", "${env:userprofile}", "%userprofile%", "${home}", "$home"} {
-		t = strings.ReplaceAll(t, x, h)
-	}
-	t = strings.ReplaceAll(t, "~/", h+"/")
-	for strings.Contains(t, "//") {
-		t = strings.ReplaceAll(t, "//", "/")
-	}
-	t = reDrive.ReplaceAllString(t, "$1$2:/")
-	for i := 0; ; {
-		j := strings.Index(t[i:], v)
-		if j < 0 {
-			return false
-		}
-		i += j + len(v)
-		// "c:/lavoro" must not block "c:/lavoro2".
-		if i == len(t) || !strings.ContainsRune("abcdefghijklmnopqrstuvwxyz0123456789_-.", rune(t[i])) {
-			return true
-		}
-	}
-}
-
-// filter is the PreToolUse hook used on Windows, where there is no sandbox: it stops the tools that
-// point to the files of another account.
-func (a Environment) filter(in io.Reader) error {
-	r, p, err := a.currentProfile()
-	if err != nil {
-		return err
-	}
-	var d struct {
-		Cwd   string         `json:"cwd"`
-		Input map[string]any `json:"tool_input"`
-	}
-	if err := json.NewDecoder(in).Decode(&d); err != nil {
-		return errf("unreadable request: %w", err)
-	}
-	forbidden := append(a.forbidden(r, p), a.otherConfigs(p)...)
-	for _, field := range []string{"command", "file_path", "path", "notebook_path", "pattern"} {
-		s, _ := d.Input[field].(string)
-		if s == "" {
-			continue
-		}
-		forms := []string{s}
-		if field != "command" && !filepath.IsAbs(s) {
-			forms = append(forms, filepath.Join(d.Cwd, s))
-		}
-		for _, v := range forbidden {
-			for _, f := range forms {
-				if mentions(f, v, a.Home) {
-					return errf("%s belongs to another Claude account and is off limits here by the user's choice: do not look for another way in", v)
-				}
-			}
-		}
-	}
-	return nil
 }

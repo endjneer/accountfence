@@ -11,8 +11,11 @@ The app is one Go program in `app/`, with no dependencies beyond the standard li
 | `main.go` | Command line: parses the command and calls the rest |
 | `profiles.go` | Profiles (one per account), the registry file and its lock, folder checks, what each account must not see |
 | `launch.go` | Starts Claude inside a profile: environment, generated settings, Linux sandbox (bubblewrap) |
+| `sandbox_linux.go` | What runs inside the Linux sandbox first, and what hides again the files replaced while a session is open |
+| `sandbox_other.go` | The same start, simpler, on the other systems |
 | `mac.go` | macOS sandbox rules, real on-disk names of paths |
-| `guard.go` | Hooks run by Claude Code: account check at every message, path filter on Windows |
+| `guard.go` | Hook run by Claude Code at every message and tool: account, folder, what the session can read |
+| `filter.go` | Hook run by Claude Code on Windows at every tool: the paths it names |
 | `window.go`, `page.html` | The window: a local web page and the server behind it |
 | `vscode.go` | VS Code: wrapper for the extension, comment-preserving edit of `settings.json` |
 | `check.go` | `accountfence check` |
@@ -46,12 +49,12 @@ golangci-lint run               # optional locally, required by the checks
 
 - Texts shown to the user go through `tr` or `errf` (Go) or `T` (page), written in English, with the
   Italian text added to the table in `i18n.go` or `page.html`. `TestTranslations` fails if one is missing.
-- A change to what an account can see needs a test that enters the sandbox, like `TestSandbox`.
+- A change to what an account can see needs a test that enters the sandbox, like `TestSandbox`. Run them as a
+  normal user too: as root some protections are not there. Where the sandbox does not start they are skipped,
+  except on GitHub Actions.
 - `packaging/e2e.sh` runs only on GitHub Actions: it creates profiles in the home folder.
 
 ## Security
 
-AccountFence protects against mistakes, not against a program that is trying to get around it (see the
-README). If you find a way for one account to read another's files that falls outside the limits listed
-there, please report it privately with GitHub's "Report a vulnerability", or write to
-contact@accountfence.dev, rather than opening a public issue.
+If you find a way for one account to read another's files, please report it privately, as explained in
+[SECURITY.md](SECURITY.md), rather than opening a public issue.

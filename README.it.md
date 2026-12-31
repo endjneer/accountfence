@@ -47,12 +47,13 @@ vera usa WSL2 e installa lì il pacchetto `.deb`: la finestra si apre comunque n
 
 ## Installazione
 
-Serve [Claude Code](https://code.claude.com/docs/en/setup) già installato. Scarica il pacchetto per il tuo
-sistema dall'**[ultima versione](https://github.com/endjneer/accountfence/releases/latest)**, poi:
+Serve [Claude Code](https://code.claude.com/docs/en/setup) già installato e, su Mac, macOS 13.1 o successivo.
+Scarica il pacchetto per il tuo sistema dall'**[ultima versione](https://github.com/endjneer/accountfence/releases/latest)**, poi:
 
 - **Ubuntu, Debian, WSL:** `sudo apt install ./accountfence_VERSIONE_amd64.deb`
 - **Altre distribuzioni:** installa `bubblewrap`, estrai il `.tar.gz` e lancia `./install.sh`
-- **Windows:** `AccountFence-VERSIONE-Setup.exe`. Non è firmato, quindi SmartScreen mostra un avviso.
+- **Windows:** `AccountFence-VERSIONE-Setup.exe`. Non è firmato, quindi SmartScreen mostra un avviso. Claude
+  Code deve essere alla versione 2.1.295 o successiva: `claude update`.
 - **Mac:** apri `AccountFence-VERSIONE.dmg` e trascina l'app in Applicazioni. Non è autenticata da Apple,
   quindi la prima volta macOS la blocca: apri Impostazioni di Sistema > Privacy e sicurezza e premi **Apri
   comunque**. Per avere il comando `accountfence` nel terminale lancia
@@ -60,6 +61,14 @@ sistema dall'**[ultima versione](https://github.com/endjneer/accountfence/releas
   Per evitare il blocco usa `accountfence-VERSIONE-mac.tar.gz`: estrailo e lancia `bash install-mac.sh`,
   che mette l'app in `~/Applications`. Prima di aggiornare, esci da AccountFence dalla sua icona nella barra
   dei menu.
+
+**Per aggiornare** installa il nuovo pacchetto sopra il vecchio: account, login e cronologia restano. L'app non
+cerca da sola le nuove versioni: per saperlo premi **Watch > Custom > Releases** su GitHub. Come controllare
+che un file scaricato sia autentico è scritto in [SECURITY.md](SECURITY.md) (in inglese).
+
+**Dal `.tar.gz` al `.deb`:** cancella prima la vecchia copia, altrimenti continua ad aprirsi quella:
+`rm ~/.local/bin/accountfence ~/.local/bin/accountfence-vscode ~/.local/share/applications/accountfence.desktop`.
+Poi ricollega VS Code.
 
 ## Uso
 
@@ -96,32 +105,61 @@ aperto almeno una volta una cartella di WSL in VS Code.
 - **Nessuna cartella aperta:** Claude non parte, perché non può sapere quale account usare. Premi **Apri in
   VS Code** in AccountFence, oppure usa File > Apri cartella.
 - **Una finestra per cartella.** Se apri più cartelle insieme, conta quella in cui parte Claude.
+- **Crei un nuovo profilo di VS Code?** Premi di nuovo **Collega VS Code**: ogni profilo ha le sue impostazioni.
 - **Cosa perdi:** Claude non può leggere i terminali e le schede aperte di VS Code. È un limite
   dell'estensione quando la si avvia da un altro programma.
 - **"Use Terminal"** nelle impostazioni dell'estensione non passa dall'app: lascialo spento.
 - **Prima di disinstallare su Linux o Mac** scollega VS Code, altrimenti l'estensione non trova più il
   programma. Su Windows lo fa la disinstallazione.
 
-L'app cambia una sola riga di `settings.json`; l'originale resta accanto, come `.bak-accountfence`.
+L'app cambia una sola riga di `settings.json`; accanto resta il file com'era prima dell'ultima modifica, come
+`.bak-accountfence`.
 
 ## Da terminale
 
 `accountfence aiuto` elenca i comandi. Ogni comando ha anche il nome inglese
-(`list`, `add`, `open`, `remove`, `check`). `accountfence verifica` prova la separazione.
+(`list`, `add`, `open`, `remove`, `check`). `accountfence verifica` prova la separazione. Quando chiudi una
+conversazione Claude scrive la riga per riaprirla: `accountfence --resume ID`. Non usare mai `sudo` davanti ad
+`accountfence`.
+
+Su Windows il comando non è nel PATH. In PowerShell scrivi
+`& "$env:LOCALAPPDATA\Programs\AccountFence\accountfence.exe"` al posto di `accountfence`.
 
 ## Da sapere
 
 - **Avvia Claude dall'app** o con `accountfence apri NOME`. Il comando `claude` da solo e l'app
   desktop di Claude non passano dai profili e vedono tutto. VS Code sì, dopo averlo collegato.
 - **Le cartelle non assegnate sono visibili a tutti i profili**, compresi `/tmp` e, in WSL, il disco `C:`.
+- **In WSL tieni i progetti nella home di Linux**, non su `C:`. Lì una cartella è nascosta solo col suo nome
+  esatto, maiuscole comprese, e i programmi di Windows che Claude avvia, come `powershell.exe`, sono fuori dal
+  recinto.
 - **Chiavi SSH e configurazione di git** sono in comune. `gh` è separato solo se lo scegli.
-- **Assegni una cartella mentre Claude è aperto?** Su Linux le sessioni degli altri profili che la
-  vedono vengono bloccate finché non le riapri.
-- **Togliere un profilo** non cancella nulla, ma le sue cartelle non sono più nascoste agli altri.
-- Su Linux `sudo` non funziona dentro Claude: lancia quei comandi dal tuo terminale.
+- **Chiavi e fornitori nelle impostazioni di un progetto** (`ANTHROPIC_API_KEY`, `apiKeyHelper`, Bedrock e
+  simili) non hanno effetto su Claude, che usa sempre il login dell'account; i comandi che lancia li trovano
+  ancora. Se la tua azienda raggiunge Claude da un suo server, scrivilo nelle impostazioni dell'account.
+- **Le impostazioni di un'azienda** vincono su AccountFence e possono spegnere i suoi controlli:
+  `accountfence verifica` te lo dice.
+- **Ogni account ha bisogno di una sua email.** Se la stessa email è in due organizzazioni, per esempio la tua
+  e quella dell'azienda, AccountFence ricorda quella del login e ferma Claude quando cambia. Per un account di
+  Claude Console il login è `accountfence apri NOME auth login --console`.
+- **Assegni una cartella mentre Claude è aperto?** Su Linux sparisce subito dalle sessioni degli altri
+  profili; su Mac quelle sessioni vengono bloccate finché non le riapri.
+- **Sposti la cartella di un progetto?** Sceglila di nuovo con **Modifica**: finché non lo fai, col nuovo nome
+  la vedono anche gli altri account. La finestra ti avvisa quando una cartella non è più al suo posto.
+- **I team di agenti** restano in una sola finestra: i riquadri separati di tmux o iTerm2 sarebbero fuori dal
+  recinto. Per lo stesso motivo Claude non vede le tue sessioni di tmux, ma ha un tmux tutto suo, nuovo ogni
+  volta che lo apri.
+- **Le sessioni in background** (`/background`, `claude agents`) sono spente su Mac, Linux e WSL: andrebbero
+  avanti fuori dal recinto, o dentro uno vecchio. Per averle lo stesso imposta
+  `CLAUDE_CODE_DISABLE_AGENT_VIEW=0`: quando il recinto non tiene più vengono bloccate.
+- **Togliere un profilo** non cancella nulla, ma le sue cartelle non sono più nascoste agli altri. Se lo
+  aggiungi di nuovo con la stessa email ritrova login e cronologia.
+- **`sudo` e i programmi installati come snap** su Linux non funzionano dentro Claude: lancia quei comandi dal
+  tuo terminale.
 - **Mac:** dentro Claude non funzionano gli strumenti che creano una loro sandbox (`/sandbox`, Homebrew da
   sorgente, `xcodebuild`, `swift build` senza `--disable-sandbox`) e forse `sudo`: lanciali dal terminale.
-  I login di tutti i profili stanno nello stesso Portachiavi, protetto da macOS ma non dalla sandbox.
+  I login di tutti i profili stanno nello stesso Portachiavi, che la sandbox non separa: un comando lanciato
+  da Claude potrebbe leggere il login di un altro account.
 - Protegge dagli errori, non da un programma che voglia aggirarla apposta.
 
 ## Se la sandbox non parte
@@ -137,7 +175,9 @@ l'autorizzazione (`/etc/apparmor.d/accountfence`); l'archivio `.tar.gz` no, quin
 | Elenco dei profili | `~/.config/accountfence` | `%LOCALAPPDATA%\AccountFence\conf` |
 | Login e cronologia | `~/.local/share/accountfence/profili` | `%LOCALAPPDATA%\AccountFence\profili` |
 
-La disinstallazione non li cancella.
+La disinstallazione non li cancella. Accanto all'elenco, `profili.json`, c'è una copia, `profili.json.bak`. Su
+Linux e Mac ci sono anche i file temporanei di Claude (risultati dei comandi, immagini incollate), cancellati
+dopo un mese.
 
 Nulla viene inviato altrove: la finestra è una pagina servita solo su `127.0.0.1`, protetta da un codice
 casuale; chiusa la pagina, il programma termina.

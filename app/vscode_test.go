@@ -78,6 +78,55 @@ func TestSettingsMerged(t *testing.T) {
 	}
 }
 
+// The copy must hold what was there before the last change, not what was there the first time.
+func TestSettingsKept(t *testing.T) {
+	a := fakeEnv(t)
+	t.Setenv("APPDATA", filepath.Join(a.Home, "AppData"))
+	f := map[string]string{"windows": "AppData/Code/User", "darwin": "Library/Application Support/Code/User"}[runtime.GOOS]
+	if f == "" {
+		f = ".config/Code/User"
+	}
+	f = filepath.Join(a.Home, filepath.FromSlash(f), "settings.json")
+	for _, other := range []string{`"a": 1`, `"b": 2`} {
+		before := `{"` + vscodeKey + `": "/x/` + vscodeName + `", ` + other + `}`
+		write(t, f, before)
+		if _, err := a.vscode(false); err != nil {
+			t.Fatal(err)
+		}
+		now, _ := os.ReadFile(f)
+		if b, _ := os.ReadFile(f + ".bak-accountfence"); string(b) != before || strings.Contains(string(now), vscodeKey) || !strings.Contains(string(now), other) {
+			t.Errorf("%s\n%s", now, b)
+		}
+	}
+}
+
+// One settings.json with errors must not leave the other editors tied to a program that is about to be
+// deleted, and the wrapper of someone else is not ours to remove. The profiles of VS Code count too.
+func TestDisconnect(t *testing.T) {
+	a := fakeEnv(t)
+	t.Setenv("APPDATA", filepath.Join(a.Home, "AppData"))
+	if _, err := a.vscode(false); err != nil {
+		t.Error("no editor, nothing to disconnect:", err)
+	}
+	if _, err := a.vscode(true); err == nil {
+		t.Error("connected to nothing")
+	}
+	base := filepath.Join(a.Home, map[string]string{"windows": "AppData", "darwin": "Library/Application Support", "linux": ".config"}[runtime.GOOS])
+	ours, others := `{"`+vscodeKey+`": "/x/`+vscodeName+`"}`, `{"`+vscodeKey+`": "/corp/wrapper"}`
+	left := map[string]bool{"Code/User": true, "Cursor/User": false, "Cursor/User/profiles/5a1f": false, "Code - Insiders/User": true}
+	for d, text := range map[string]string{"Code/User": ours + ",,", "Cursor/User": ours, "Cursor/User/profiles/5a1f": ours, "Code - Insiders/User": others} {
+		write(t, filepath.Join(base, d, "settings.json"), text)
+	}
+	if _, err := a.vscode(false); err == nil {
+		t.Error("the file with errors goes unnoticed")
+	}
+	for d, expected := range left {
+		if b, _ := os.ReadFile(filepath.Join(base, d, "settings.json")); strings.Contains(string(b), vscodeKey) != expected {
+			t.Errorf("%s: %s", d, b)
+		}
+	}
+}
+
 func TestVSCodeWithoutProfile(t *testing.T) {
 	a := fakeEnv(t)
 	create(t, a, "uno", "~/x")
@@ -104,11 +153,19 @@ func TestHistoryLinked(t *testing.T) {
 	if !exists(filepath.Join(link, "s.jsonl")) {
 		t.Error("history not visible")
 	}
+	// With the account goes the link, or the conversations of ~/.claude would end up in there.
 	a.remove(p.ID)
+	if _, err := os.Lstat(link); err == nil || !exists(filepath.Join(a.configDir(p), "projects", filepath.Base(link), "s.jsonl")) {
+		t.Error("the link stays, or the conversations do not")
+	}
+	os.Symlink(filepath.Join(a.configDir(p), "projects", filepath.Base(link)), link) // left by an older version
 	q := create(t, a, "due", "~/x")
 	a.linkHistory(q, dir)
 	if v, _ := os.Readlink(link); !inside(v, a.configDir(q)) {
 		t.Error("link to the old profile: " + v)
+	}
+	if a.linkHistory(Profile{Default: true}, dir); exists(link) {
+		t.Error("the account of ~/.claude would write its conversations in another one")
 	}
 	other := filepath.Join(filepath.Dir(link), reSlug.ReplaceAllString(dir+"/y", "-"))
 	os.MkdirAll(other, 0o755)
@@ -119,8 +176,10 @@ func TestHistoryLinked(t *testing.T) {
 }
 
 func TestService(t *testing.T) {
-	if !isService([]string{"--setting-sources", "user", "workspace-trust"}) || !isService([]string{"auth", "status"}) ||
-		isService([]string{"--model", "workspace-trust"}) || isService(nil) {
-		t.Error()
+	for args, expected := range map[string]bool{"--setting-sources user workspace-trust": true, "auth status": true, "daemon stop": true, "plugin list": true, "mcp": true,
+		"--model workspace-trust": false, "": false, "-p mcp": false, "plugin eval x": false, "remote-control": false} {
+		if isService(strings.Fields(args)) != expected {
+			t.Error(args)
+		}
 	}
 }
