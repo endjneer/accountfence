@@ -1,6 +1,4 @@
-__pycache__/
 *.bak*
 app/dist/
-config.local.env
 app/accountfence
 app/accountfence.exe

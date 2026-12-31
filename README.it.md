@@ -107,12 +107,9 @@ L'app cambia una sola riga di `settings.json`; l'originale resta accanto, come `
   vedono vengono bloccate finché non le riapri.
 - **Togliere un profilo** non cancella nulla, ma le sue cartelle non sono più nascoste agli altri.
 - Su Linux `sudo` non funziona dentro Claude: lancia quei comandi dal tuo terminale.
-- **Hai già la separazione con due utenti WSL di questo repo?** Sono due sistemi alternativi: la sua
-  guardia accetta un solo account per utente Linux e bloccherebbe gli altri profili.
 - **Mac:** dentro Claude non funzionano gli strumenti che creano una loro sandbox (`/sandbox`, Homebrew da
   sorgente, `xcodebuild`, `swift build` senza `--disable-sandbox`) e forse `sudo`: lanciali dal terminale.
   I login di tutti i profili stanno nello stesso Portachiavi, protetto da macOS ma non dalla sandbox.
-- **Mac con i due utenti di [`macos/`](macos/README.md)?** Vale lo stesso: scegli uno dei due sistemi.
 - Protegge dagli errori, non da un programma che voglia aggirarla apposta.
 
 ## Se la sandbox non parte
@@ -139,9 +136,6 @@ casuale; chiusa la pagina, il programma termina.
 `makensis`). Le prove in `.github/workflows/app.yml` girano su Mac, Windows e Ubuntu veri, con Claude Code
 ma senza login. Per pubblicare una versione avvia **Release** dalla pagina Actions: crea i pacchetti e li allega.
 La mappa del codice e un glossario dei suoi nomi sono in [CONTRIBUTING.md](CONTRIBUTING.md) (in inglese).
-
-Due alternative più vecchie usano utenti di sistema separati al posto dell'app. Non vanno usate insieme:
-[due utenti Linux su WSL](docs/due-utenti-wsl.md), [due utenti Mac](macos/README.md).
 
 ## Licenza
 
