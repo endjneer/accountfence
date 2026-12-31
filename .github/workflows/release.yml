@@ -10,7 +10,7 @@ on:
 permissions:
   contents: write
 jobs:
-  dmg: # only macOS can build it
+  mac: # only macOS can build these packages
     runs-on: macos-latest
     timeout-minutes: 12
     permissions:
@@ -21,12 +21,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: { go-version: stable, cache: false }
-      - run: bash app/packaging/dmg.sh "$V"
+      - run: bash app/packaging/mac.sh "$V"
       - uses: actions/upload-artifact@v4
-        with: { name: dmg, path: app/dist/*.dmg, if-no-files-found: error, retention-days: 1 }
+        with: { name: mac, path: "app/dist/*", if-no-files-found: error, retention-days: 1 }
 
   release:
-    needs: dmg
+    needs: mac
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version: stable, cache: false }
       - uses: actions/download-artifact@v4
-        with: { name: dmg, path: app/dist }
+        with: { name: mac, path: app/dist }
       - name: Packages
         run: |
           [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must be three numbers, like 1.2.3"; exit 1; }

@@ -59,7 +59,8 @@ from the **[latest release](https://github.com/endjneer/accountfence/releases/la
   Anyway**. For the `accountfence` command in the terminal, run
   `mkdir -p ~/.local/bin && ln -sf /Applications/AccountFence.app/Contents/MacOS/accountfence ~/.local/bin/`.
   To avoid the block, use `accountfence-VERSION-mac.tar.gz` instead: extract it and run
-  `bash install-mac.sh`, which signs the app for your Mac only and puts it in `~/Applications`.
+  `bash install-mac.sh`, which puts the app in `~/Applications`. Before updating, quit AccountFence from
+  its icon in the menu bar.
 - **Windows:** `AccountFence-VERSION-Setup.exe`. It is not signed, so SmartScreen shows a warning.
 
 ## Use
@@ -74,8 +75,11 @@ from the **[latest release](https://github.com/endjneer/accountfence/releases/la
    - **Done:** if you use VS Code, connect it here.
 3. Press **Open Claude** next to a folder. Two accounts can work at the same time.
 
-**Add account** adds an account; **Edit** changes nickname, colour and folders. At the top you pick the
-language (English or Italian) and the appearance: automatic, light or dark.
+**Add account** adds an account; **Edit**, in the **···** menu of each account, changes nickname, colour and
+folders. The settings button at the top has the language (English or Italian) and the appearance.
+
+**On macOS** AccountFence also stays in the menu bar at the top: from its icon you start Claude with an
+account without opening the window, and choose whether to open it at login.
 
 ## VS Code
 
@@ -88,6 +92,8 @@ VS Code at least once.
   from the app, not from the VS Code panel.
 - **Past conversations** are those of the account. If you used that folder before, the list keeps showing
   the old conversations from `~/.claude`.
+- **No folder open:** Claude does not start, because it cannot tell which account to use. Use File > Open
+  Folder.
 - **One window per folder.** With several folders open, the one Claude starts in counts.
 - **What you lose:** Claude cannot read the terminals and tabs open in VS Code. This is a limit of the
   extension when another program starts it.

@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -30,6 +31,14 @@ func main() {
 			fmt.Fprintln(os.Stderr, "AccountFence:", err)
 		}
 		os.Exit(n)
+	}
+	// For the Mac app: runs the rest of the line in a new terminal window.
+	if len(args) > 1 && args[0] == "--terminal" {
+		if err := openTerminal(args[1:]...); err != nil {
+			fmt.Fprintln(os.Stderr, "⛔", err)
+			os.Exit(1)
+		}
+		return
 	}
 	pause := len(args) > 1 && canonicalCommand(args[0]) == "--pause"
 	if pause {
@@ -73,6 +82,13 @@ func mainCommand(args []string) (int, error) {
 		r, err := a.load()
 		if err != nil {
 			return 1, err
+		}
+		if len(args) > 0 && args[0] == "--json" { // for the menu of the Mac app
+			d := map[string]any{"language": "en", "profiles": append([]Profile{}, r.Profiles...)}
+			if inItalian() {
+				d["language"] = "it"
+			}
+			return 0, json.NewEncoder(os.Stdout).Encode(d)
 		}
 		for _, p := range r.Profiles {
 			status := tr("not signed in")

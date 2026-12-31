@@ -90,16 +90,20 @@ func temporaryPlace(exe string) bool {
 	return strings.HasPrefix(exe, "/Volumes/AccountFence") || strings.Contains(exe, "/AppTranslocation/")
 }
 
-// checkPlace refuses to open the window from a place that does not last. An app opened from the
-// Finder has no terminal, so the reason is also shown in a dialog.
+// checkPlace refuses to open the window from a place that does not last.
 func checkPlace() error {
 	exe, err := executable()
 	if err != nil || runtime.GOOS != "darwin" || !temporaryPlace(exe) {
 		return err
 	}
-	e := errf("drag AccountFence into the Applications folder first, then open it from there")
-	_ = exec.Command("/usr/bin/osascript", "-e", "on run a", "-e",
-		`display dialog (item 1 of a) with title "AccountFence" buttons {"OK"} default button 1 with icon caution`,
-		"-e", "end run", e.Error()).Start()
-	return e
+	return errf("drag AccountFence into the Applications folder first, then open it from there")
+}
+
+// openApp opens the Mac app the program is part of, if there is one.
+func openApp() bool {
+	exe, err := executable()
+	if err != nil || runtime.GOOS != "darwin" || !exists(filepath.Join(filepath.Dir(exe), "AccountFenceApp")) {
+		return false
+	}
+	return exec.Command("/usr/bin/open", filepath.Dir(filepath.Dir(filepath.Dir(exe)))).Run() == nil
 }

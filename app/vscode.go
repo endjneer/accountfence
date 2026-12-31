@@ -36,6 +36,10 @@ func (a Environment) fromVSCode(args []string) (int, error) {
 	}
 	p := r.owner(dir)
 	if p == nil {
+		// Without an open folder the extension starts Claude in the home folder.
+		if len(r.Profiles) > 0 && len(r.Profiles[0].Folders) > 0 && inside(a.Home, dir) {
+			return 1, errf("no folder is open in VS Code. Use File > Open Folder and pick a folder of one of your accounts, such as %s", r.Profiles[0].Folders[0])
+		}
 		return 1, errf("%s does not belong to any profile: add it to one in AccountFence", dir)
 	}
 	// The first argument is the Claude bundled with the extension, when there is one.
