@@ -26,7 +26,9 @@ var pagina string
 
 type server struct {
 	a      Ambiente
-	token  string
+	token  string // nell'indirizzo passato al browser: vale una volta sola
+	codice string // dato alla pagina in cambio del token: accompagna ogni richiesta
+	usato  bool
 	host   string
 	mu     sync.Mutex
 	aperte int
@@ -41,18 +43,51 @@ type vista struct {
 	Collegata string `json:"collegata"`
 }
 
+func uguali(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
+
 // ServeHTTP risponde solo alla propria pagina: indirizzo esatto (contro il DNS rebinding) e codice
 // casuale, che gli altri siti e gli altri utenti del computer non conoscono.
+//
+// L'indirizzo con cui si apre il browser compare nell'elenco dei processi, che gli altri utenti del
+// computer possono leggere. Per questo il token che contiene vale una volta sola: la pagina lo
+// scambia subito con il codice vero, che resta nella sua memoria. La pagina in sé non contiene
+// segreti e si può servire a chiunque.
 func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	t := q.Header.Get("X-Codice")
-	if q.Method == http.MethodGet && (q.URL.Path == "/" || q.URL.Path == "/vivo") {
-		t = q.URL.Query().Get("t")
+	negato := func() {
+		rispondi(w, http.StatusForbidden, map[string]string{"errore": tr("Accesso negato. Riapri AccountFence.")})
 	}
-	if q.Host != s.host || subtle.ConstantTimeCompare([]byte(t), []byte(s.token)) != 1 {
-		http.Error(w, tr("Accesso negato. Riapri AccountFence."), http.StatusForbidden)
+	if q.Host != s.host {
+		negato()
 		return
+	}
+	switch via := q.Method + " " + q.URL.Path; via {
+	case "GET /":
+	case "POST /api/entra":
+		var d struct {
+			T string `json:"t"`
+		}
+		_ = json.NewDecoder(http.MaxBytesReader(w, q.Body, 1<<10)).Decode(&d)
+		s.mu.Lock()
+		ok := !s.usato && uguali(d.T, s.token)
+		s.usato = s.usato || ok
+		s.mu.Unlock()
+		if !ok {
+			negato()
+			return
+		}
+		rispondi(w, http.StatusOK, map[string]string{"codice": s.codice})
+		return
+	default:
+		c := q.Header.Get("X-Codice")
+		if via == "GET /vivo" { // EventSource non può aggiungere intestazioni
+			c = q.URL.Query().Get("c")
+		}
+		if !uguali(c, s.codice) {
+			negato()
+			return
+		}
 	}
 	switch q.Method + " " + q.URL.Path {
 	case "GET /":
@@ -89,10 +124,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			errore(w, err)
 			return
 		}
-		s.mu.Lock()
-		_, err := s.a.imposta(p)
-		s.mu.Unlock()
-		if err != nil {
+		if _, err := s.a.imposta(p); err != nil {
 			errore(w, err)
 			return
 		}
@@ -103,9 +135,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			errore(w, err)
 			return
 		}
-		s.mu.Lock()
 		i, err := s.a.impostaTutti(nuovi)
-		s.mu.Unlock()
 		if err != nil {
 			rispondi(w, http.StatusBadRequest, map[string]any{"errore": err.Error(), "indice": i})
 			return
@@ -122,18 +152,15 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			err = errf("scelta non valida")
 		}
 		if err == nil {
-			s.mu.Lock()
-			var r Registro
-			if r, err = s.a.carica(); err == nil {
+			err = s.a.modifica(func(r *Registro) error {
 				if d.Aspetto != nil {
 					r.Aspetto = *d.Aspetto
 				}
 				if d.Lingua != nil {
 					r.Lingua = *d.Lingua
 				}
-				err = s.a.salva(r)
-			}
-			s.mu.Unlock()
+				return nil
+			})
 		}
 		if err != nil {
 			errore(w, err)
@@ -175,9 +202,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		if err == nil {
 			switch q.URL.Path {
 			case "/api/togli":
-				s.mu.Lock()
 				err = s.a.togli(p.ID)
-				s.mu.Unlock()
 			case "/api/login":
 				err = s.apri("login", p.ID)
 			case "/api/apri":
@@ -266,11 +291,11 @@ func (s *server) vivo(w http.ResponseWriter, q *http.Request) {
 }
 
 func nuovoServer(a Ambiente, host string) *server {
-	b := make([]byte, 24)
+	b := make([]byte, 48)
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
-	s := &server{a: a, token: hex.EncodeToString(b), host: host, fine: make(chan struct{}), apri: apriTerminale}
+	s := &server{a: a, token: hex.EncodeToString(b[:24]), codice: hex.EncodeToString(b[24:]), host: host, fine: make(chan struct{}), apri: apriTerminale}
 	s.timer = time.AfterFunc(2*time.Minute, func() { s.chiudi.Do(func() { close(s.fine) }) })
 	return s
 }

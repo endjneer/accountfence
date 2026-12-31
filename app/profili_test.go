@@ -1,13 +1,16 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func finto(t *testing.T) Ambiente {
@@ -155,48 +158,68 @@ func TestServer(t *testing.T) {
 		s.ServeHTTP(w, q)
 		return w.Code
 	}
-	if chiedi("127.0.0.1:1", "", "GET", "/api/profili", "") != 403 || chiedi("cattivo.it", s.token, "GET", "/api/profili", "") != 403 ||
-		chiedi("127.0.0.1:1", "", "POST", "/api/salva?t="+s.token, "{}") != 403 {
+	if chiedi("127.0.0.1:1", "", "GET", "/api/profili", "") != 403 || chiedi("cattivo.it", s.codice, "GET", "/api/profili", "") != 403 ||
+		chiedi("127.0.0.1:1", "", "POST", "/api/salva?t="+s.token, "{}") != 403 || chiedi("127.0.0.1:1", "", "GET", "/vivo?c="+s.token, "") != 403 ||
+		// Il token dell'indirizzo, che gli altri utenti possono leggere, da solo non apre niente.
+		chiedi("127.0.0.1:1", s.token, "GET", "/api/profili", "") != 403 {
 		t.Error("accesso non autorizzato accettato")
 	}
-	if c := chiedi("127.0.0.1:1", s.token, "POST", "/api/salva", `{"nome":"uno","email":"a@b.it","cartelle":["~/x"]}`); c != http.StatusOK {
+	// Lo scambio riesce una volta sola: chi arriva secondo resta fuori.
+	entra := func(host, t string) (int, string) {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("POST", "http://"+host+"/api/entra", strings.NewReader(`{"t":"`+t+`"}`)))
+		return w.Code, w.Body.String()
+	}
+	if c, _ := entra("127.0.0.1:1", "sbagliato"); c != 403 {
+		t.Error("token sbagliato accettato")
+	}
+	if c, _ := entra("cattivo.it", s.token); c != 403 {
+		t.Error("scambio da un altro indirizzo accettato")
+	}
+	if c, b := entra("127.0.0.1:1", s.token); c != 200 || !strings.Contains(b, s.codice) {
+		t.Error("scambio rifiutato", c, b)
+	}
+	if c, b := entra("127.0.0.1:1", s.token); c != 403 || strings.Contains(b, s.codice) {
+		t.Error("token accettato due volte")
+	}
+	if c := chiedi("127.0.0.1:1", s.codice, "POST", "/api/salva", `{"nome":"uno","email":"a@b.it","cartelle":["~/x"]}`); c != http.StatusOK {
 		t.Error(c)
 	}
 	var visto []string
 	s.apri = func(a ...string) error { visto = a; return nil }
-	chiedi("127.0.0.1:1", s.token, "POST", "/api/apri", `{"id":"uno","indice":0}`)
+	chiedi("127.0.0.1:1", s.codice, "POST", "/api/apri", `{"id":"uno","indice":0}`)
 	if strings.Join(visto, " ") != "apri --indice 0 uno" {
 		t.Error(visto)
 	}
-	if chiedi("127.0.0.1:1", s.token, "POST", "/api/apri", `{"id":"; rm","indice":0}`) != 400 {
+	if chiedi("127.0.0.1:1", s.codice, "POST", "/api/apri", `{"id":"; rm","indice":0}`) != 400 {
 		t.Error("profilo inesistente accettato")
 	}
 	// Il profilo si può indicare anche con il nome, ma al terminale arriva sempre l'ID.
-	chiedi("127.0.0.1:1", s.token, "POST", "/api/salva", `{"nome":"Due & tre","email":"c@d.it","cartelle":["~/y"]}`)
-	chiedi("127.0.0.1:1", s.token, "POST", "/api/login", `{"id":"Due & tre"}`)
+	chiedi("127.0.0.1:1", s.codice, "POST", "/api/salva", `{"nome":"Due & tre","email":"c@d.it","cartelle":["~/y"]}`)
+	chiedi("127.0.0.1:1", s.codice, "POST", "/api/login", `{"id":"Due & tre"}`)
 	if strings.Join(visto, " ") != "login due-tre" {
 		t.Error(visto)
 	}
 	visto = nil
-	if chiedi("127.0.0.1:1", s.token, "POST", "/api/apri", `{"id":"uno","indice":5}`) != 400 || visto != nil {
+	if chiedi("127.0.0.1:1", s.codice, "POST", "/api/apri", `{"id":"uno","indice":5}`) != 400 || visto != nil {
 		t.Error("cartella inesistente accettata")
 	}
-	if c := chiedi("127.0.0.1:1", s.token, "POST", "/api/aspetto", `{"aspetto":"scuro"}`); c != http.StatusOK {
+	if c := chiedi("127.0.0.1:1", s.codice, "POST", "/api/aspetto", `{"aspetto":"scuro"}`); c != http.StatusOK {
 		t.Error(c)
 	}
-	if chiedi("127.0.0.1:1", s.token, "POST", "/api/aspetto", `{"aspetto":"\"><script>"}`) != 400 {
+	if chiedi("127.0.0.1:1", s.codice, "POST", "/api/aspetto", `{"aspetto":"\"><script>"}`) != 400 {
 		t.Error("aspetto non valido accettato")
 	}
 	w := httptest.NewRecorder()
 	defer lingua.Store("it")
 	t.Setenv("ACCOUNTFENCE_LANG", "")
-	q := httptest.NewRequest("GET", "http://127.0.0.1:1/?t="+s.token, nil)
+	q := httptest.NewRequest("GET", "http://127.0.0.1:1/", nil)
 	q.Header.Set("Accept-Language", "it-IT,it;q=0.9")
 	s.ServeHTTP(w, q)
 	if r, _ := s.a.carica(); len(r.Profili) != 2 || !strings.Contains(w.Body.String(), `<html lang="it" data-aspetto="scuro" data-scelta="">`) {
 		t.Error("aspetto non ricordato")
 	}
-	chiedi("127.0.0.1:1", s.token, "POST", "/api/aspetto", `{"lingua":"en"}`)
+	chiedi("127.0.0.1:1", s.codice, "POST", "/api/aspetto", `{"lingua":"en"}`)
 	w = httptest.NewRecorder()
 	s.ServeHTTP(w, q)
 	if !strings.Contains(w.Body.String(), `<html lang="en" data-aspetto="scuro" data-scelta="en">`) {
@@ -323,5 +346,39 @@ func TestScriviFile(t *testing.T) {
 	}
 	if voci, _ := os.ReadDir(filepath.Dir(f)); len(voci) != 1 {
 		t.Error("file temporaneo rimasto")
+	}
+}
+
+// Finestra e riga di comando possono cambiare il registro insieme: nessuna modifica va persa.
+func TestModificheInsieme(t *testing.T) {
+	a := finto(t)
+	var attesa sync.WaitGroup
+	for i := range 12 {
+		attesa.Add(1)
+		go func() {
+			defer attesa.Done()
+			n := fmt.Sprintf("p%d", i)
+			if _, err := a.imposta(Profilo{Nome: n, Email: n + "@b.it", Cartelle: []string{"~/" + n}}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	attesa.Wait()
+	if r, err := a.carica(); err != nil || len(r.Profili) != 12 {
+		t.Errorf("%d profili invece di 12: %v", len(r.Profili), err)
+	}
+	// Chi trova il registro occupato troppo a lungo rinuncia, senza scrivere.
+	blocco, err := os.OpenFile(filepath.Join(a.Conf, "profili.lock"), os.O_RDWR, 0)
+	if err != nil || !bloccaFile(blocco) {
+		t.Fatal("blocco non preso", err)
+	}
+	defer func(d time.Duration) { attesaBlocco = d }(attesaBlocco)
+	attesaBlocco = 100 * time.Millisecond
+	if a.togli("p0") == nil {
+		t.Error("modifica riuscita con il registro occupato")
+	}
+	blocco.Close()
+	if err := a.togli("p0"); err != nil {
+		t.Error(err)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"unsafe"
 )
 
 const (
@@ -46,6 +47,14 @@ func apriPagina(url string) error {
 		}
 	}
 	return exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", url).Start()
+}
+
+// bloccaFile prova a prendere il blocco esclusivo, senza aspettare.
+func bloccaFile(f *os.File) bool {
+	const esclusivo, subito = 0x2, 0x1
+	var o syscall.Overlapped
+	ok, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("LockFileEx").Call(f.Fd(), esclusivo|subito, 0, 1, 0, uintptr(unsafe.Pointer(&o)))
+	return ok != 0
 }
 
 func linguaSistema() string {
