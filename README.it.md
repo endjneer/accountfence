@@ -53,9 +53,12 @@ sistema dall'**[ultima versione](https://github.com/endjneer/accountfence/releas
 - **Ubuntu, Debian, WSL:** `sudo apt install ./accountfence_VERSIONE_amd64.deb`
 - **Altre distribuzioni:** installa `bubblewrap`, estrai il `.tar.gz` e lancia `./install.sh`
 - **Windows:** `AccountFence-VERSIONE-Setup.exe`. Non è firmato, quindi SmartScreen mostra un avviso.
-- **Mac:** estrai `accountfence-VERSIONE-mac.tar.gz` e nel Terminale lancia `bash install-mac.sh` dalla
-  cartella estratta. L'app finisce in `~/Applications`. Non ha la firma a pagamento di Apple: lo script
-  la firma solo per il tuo Mac, quindi non va copiata su altri Mac.
+- **Mac:** apri `AccountFence-VERSIONE.dmg` e trascina l'app in Applicazioni. Non è autenticata da Apple,
+  quindi la prima volta macOS la blocca: apri Impostazioni di Sistema > Privacy e sicurezza e premi **Apri
+  comunque**. Per avere il comando `accountfence` nel terminale lancia
+  `mkdir -p ~/.local/bin && ln -sf /Applications/AccountFence.app/Contents/MacOS/accountfence ~/.local/bin/`.
+  Per evitare il blocco usa `accountfence-VERSIONE-mac.tar.gz`: estrailo e lancia `bash install-mac.sh`,
+  che firma l'app solo per il tuo Mac e la mette in `~/Applications`.
 
 ## Uso
 

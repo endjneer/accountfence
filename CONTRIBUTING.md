@@ -21,7 +21,7 @@ The app is one Go program in `app/`, with no dependencies beyond the standard li
 | `packaging/`, `build.sh` | Packages for Linux, macOS and Windows |
 
 Outside `app/`: `docs/` is the website (accountfence.dev) and `.github/workflows/` holds the checks and the
-Release workflow.
+Release workflow. The macOS disk image (`packaging/dmg.sh`) can only be built on a Mac: the workflows do it.
 
 ## Names kept from the first versions
 

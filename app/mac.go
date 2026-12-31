@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -80,4 +81,25 @@ func executable() (string, error) {
 		}
 	}
 	return e, nil
+}
+
+// temporaryPlace tells whether the app runs from the disk image it came in, or from the copy macOS
+// makes of a downloaded app that was never moved. Neither path lasts, and it would end up in
+// Claude's hooks and in VS Code's settings.
+func temporaryPlace(exe string) bool {
+	return strings.HasPrefix(exe, "/Volumes/AccountFence") || strings.Contains(exe, "/AppTranslocation/")
+}
+
+// checkPlace refuses to open the window from a place that does not last. An app opened from the
+// Finder has no terminal, so the reason is also shown in a dialog.
+func checkPlace() error {
+	exe, err := executable()
+	if err != nil || runtime.GOOS != "darwin" || !temporaryPlace(exe) {
+		return err
+	}
+	e := errf("drag AccountFence into the Applications folder first, then open it from there")
+	_ = exec.Command("/usr/bin/osascript", "-e", "on run a", "-e",
+		`display dialog (item 1 of a) with title "AccountFence" buttons {"OK"} default button 1 with icon caution`,
+		"-e", "end run", e.Error()).Start()
+	return e
 }

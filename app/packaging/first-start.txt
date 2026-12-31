@@ -1,0 +1,16 @@
+ENGLISH
+
+1. Drag AccountFence onto the Applications folder.
+2. Open it from Applications. The first time, macOS says it cannot verify it, because the app is not
+   notarized by Apple. Close the message.
+3. Open System Settings > Privacy & Security, scroll down and press "Open Anyway" next to AccountFence.
+   This is needed only once for each version.
+
+
+ITALIANO
+
+1. Trascina AccountFence sulla cartella Applications.
+2. Aprila da Applicazioni. La prima volta macOS dice che non può verificarla, perché l'app non è
+   autenticata da Apple. Chiudi il messaggio.
+3. Apri Impostazioni di Sistema > Privacy e sicurezza, scorri in basso e premi "Apri comunque" accanto
+   ad AccountFence. Serve una volta sola per ogni versione.

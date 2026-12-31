@@ -301,6 +301,9 @@ func newServer(a Environment, host string) *server {
 }
 
 func window(a Environment, open bool) error {
+	if err := checkPlace(); err != nil {
+		return err
+	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
