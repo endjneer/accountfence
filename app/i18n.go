@@ -169,6 +169,8 @@ var italian = map[string]string{
 	"at least one account is needed":                                       "serve almeno un account",
 	"%s is already the email of %s":                                        "%s è già l'email di %s",
 	"another AccountFence is changing the profiles: try again in a moment": "un altro AccountFence sta modificando i profili: riprova fra poco",
+	// mac.go
+	"drag AccountFence into the Applications folder first, then open it from there": "prima trascina AccountFence nella cartella Applicazioni, poi aprila da lì",
 	// os_*.go
 	"cannot open the terminal: %s":                            "non riesco ad aprire il terminale: %s",
 	"no terminal found. Open yours and type: accountfence %s": "non trovo un terminale. Apri il tuo e scrivi: accountfence %s",

@@ -410,3 +410,16 @@ func TestOldRegistry(t *testing.T) {
 		t.Error(string(b))
 	}
 }
+
+func TestTemporaryPlace(t *testing.T) {
+	for exe, want := range map[string]bool{
+		"/Volumes/AccountFence 1.2.3/AccountFence.app/Contents/MacOS/accountfence":                     true,
+		"/private/var/folders/x/T/AppTranslocation/ABC/d/AccountFence.app/Contents/MacOS/accountfence": true,
+		"/Applications/AccountFence.app/Contents/MacOS/accountfence":                                   false,
+		"/Volumes/Work/Applications/AccountFence.app/Contents/MacOS/accountfence":                      false,
+	} {
+		if temporaryPlace(exe) != want {
+			t.Errorf("%s: %v", exe, !want)
+		}
+	}
+}

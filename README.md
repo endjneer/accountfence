@@ -54,9 +54,12 @@ from the **[latest release](https://github.com/endjneer/accountfence/releases/la
 
 - **Ubuntu, Debian, WSL:** `sudo apt install ./accountfence_VERSION_amd64.deb`
 - **Other Linux:** install `bubblewrap`, extract the `.tar.gz` and run `./install.sh`
-- **macOS:** extract `accountfence-VERSION-mac.tar.gz` and run `bash install-mac.sh` from that folder. The
-  app goes in `~/Applications`. It is not notarized by Apple: the script signs it for your Mac only, so do
-  not copy the installed app to another Mac.
+- **macOS:** open `AccountFence-VERSION.dmg` and drag the app into Applications. It is not notarized by
+  Apple, so the first time macOS blocks it: open System Settings > Privacy & Security and press **Open
+  Anyway**. For the `accountfence` command in the terminal, run
+  `mkdir -p ~/.local/bin && ln -sf /Applications/AccountFence.app/Contents/MacOS/accountfence ~/.local/bin/`.
+  To avoid the block, use `accountfence-VERSION-mac.tar.gz` instead: extract it and run
+  `bash install-mac.sh`, which signs the app for your Mac only and puts it in `~/Applications`.
 - **Windows:** `AccountFence-VERSION-Setup.exe`. It is not signed, so SmartScreen shows a warning.
 
 ## Use
