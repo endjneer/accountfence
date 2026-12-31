@@ -3,14 +3,41 @@ name: Prove
 on:
   workflow_dispatch:
   push:
-    paths: ["app/**.go", "app/pagina.html", "app/packaging/**", "app/build.sh", "macos/**", ".gitattributes", ".github/workflows/app.yml"]
+    paths: ["app/**.go", "app/go.mod", "app/.golangci.yml", "app/pagina.html", "app/packaging/**", "app/build.sh", "macos/**", ".gitattributes", ".github/workflows/app.yml"]
+  # Le proposte da altri repository non fanno partire "push".
+  pull_request:
+    paths: ["app/**.go", "app/go.mod", "app/.golangci.yml", "app/pagina.html", "app/packaging/**", "app/build.sh", "macos/**", ".gitattributes", ".github/workflows/app.yml"]
 permissions:
   contents: read
 concurrency:
   group: prove-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  qualita:
+    # Un ramo di questo repository è già provato da "push": così non si prova due volte.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - name: Formato
+        run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+      - name: go vet per i tre sistemi
+        run: for s in linux darwin windows; do GOOS=$s go vet . || exit 1; done
+      - name: Prove con il controllo degli accessi concorrenti
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap && go test -race .
+      - name: Prova a caso dell'editor di settings.json
+        run: go test -run '^$' -fuzz FuzzImpostaChiave -fuzztime 20s .
+      - uses: golangci/golangci-lint-action@v8
+        with: { version: v2.14, working-directory: app }
+
   app:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
     strategy:
       fail-fast: false
       matrix:
@@ -54,7 +81,7 @@ jobs:
           bash packaging/prova.sh "$PWD/w/accountfence.exe" "$PWD/w/accountfence-vscode.exe"
 
   due-utenti-mac:
-    if: ${{ !contains(github.event.head_commit.message, '[solo windows]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[solo windows]') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) }}
     runs-on: macos-latest
     timeout-minutes: 10
     steps:

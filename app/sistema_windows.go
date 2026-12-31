@@ -34,7 +34,7 @@ func apriTerminale(args ...string) error {
 	if err := c.Start(); err != nil {
 		return err
 	}
-	go c.Wait()
+	go func() { _ = c.Wait() }()
 	return nil
 }
 

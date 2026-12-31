@@ -27,7 +27,8 @@ func TestImpostaChiave(t *testing.T) {
 			t.Errorf("togli %q:\n%q\n%q %v", c.prima, x, c.togli, err)
 		}
 	}
-	for _, s := range []string{"[1]", "{", "{\"a\" 1}", "{\"a\": \"b}", "{\"a\": 1 \"b\": 2}", "{\"a\":}"} {
+	// Dopo un commento non chiuso l'oggetto aggiunto finirebbe commentato.
+	for _, s := range []string{"[1]", "{", "{\"a\" 1}", "{\"a\": \"b}", "{\"a\": 1 \"b\": 2}", "{\"a\":}", "/* aperto", "// senza a capo"} {
 		if x, err := impostaChiave(s, "k", "v"); err == nil {
 			t.Errorf("accettato %q -> %q", s, x)
 		}
