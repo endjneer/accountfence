@@ -142,6 +142,19 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			return
 		}
 		s.list(w)
+	case "POST /api/order":
+		var d struct {
+			IDs []string `json:"ids"`
+		}
+		err := json.NewDecoder(http.MaxBytesReader(w, q.Body, 1<<16)).Decode(&d)
+		if err == nil {
+			err = s.a.reorder(d.IDs)
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		s.list(w)
 	case "POST /api/prefs":
 		var d struct {
 			Theme    *string `json:"theme"`
@@ -262,7 +275,7 @@ func (s *server) list(w http.ResponseWriter) {
 		}
 	}
 	wg.Wait()
-	d := map[string]any{"profiles": views, "os": runtime.GOOS, "home": s.a.Home, "warning": "", "existing": "", "vscode": s.a.vscodeStatus()}
+	d := map[string]any{"profiles": views, "version": version, "os": runtime.GOOS, "home": s.a.Home, "warning": "", "existing": "", "vscode": s.a.vscodeStatus()}
 	if _, err := findClaude(s.a.Home); err != nil {
 		d["warning"] = err.Error()
 	} else if err := checkSandbox(); err != nil {

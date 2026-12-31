@@ -187,6 +187,28 @@ func (r Registry) find(id string) (int, error) {
 	return -1, errf("there is no profile %q", id)
 }
 
+// reorder puts the profiles in the given order. The list must hold each of them once: one added or
+// removed in the meantime by another window must not be lost.
+func (a Environment) reorder(ids []string) error {
+	return a.update(func(r *Registry) error {
+		sorted := make([]Profile, 0, len(r.Profiles))
+		seen := map[string]bool{}
+		for _, id := range ids {
+			for _, p := range r.Profiles {
+				if p.ID == id && !seen[id] {
+					seen[id] = true
+					sorted = append(sorted, p)
+				}
+			}
+		}
+		if len(sorted) != len(r.Profiles) || len(ids) != len(r.Profiles) {
+			return errf("the accounts have changed in the meantime: try again")
+		}
+		r.Profiles = sorted
+		return nil
+	})
+}
+
 func (a Environment) configDir(p Profile) string {
 	if p.Default {
 		return filepath.Join(a.Home, ".claude")

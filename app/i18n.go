@@ -157,6 +157,7 @@ var italian = map[string]string{
 	"Changed %s": "Modificato %s",
 	"Done. In VS Code run \"Developer: Reload Window\".": "Fatto. In VS Code esegui \"Developer: Reload Window\".",
 	// profiles.go
+	"the accounts have changed in the meantime: try again":                 "nel frattempo gli account sono cambiati: riprova",
 	"%s cannot be read: %w":                                                "%s non è leggibile: %w",
 	"there is no profile %q":                                               "profilo %q inesistente",
 	"%q: a full path is needed":                                            "%q: serve un percorso completo",

@@ -77,10 +77,12 @@ from the **[latest release](https://github.com/endjneer/accountfence/releases/la
    **Open in VS Code** is there too.
 
 **Add account** adds an account; **Edit**, in the **···** menu of each account, changes nickname, colour and
-folders. The settings button at the top has the language (English or Italian) and the appearance.
+folders. Drag the accounts to put them in the order you like. **Settings**, at the top, has the
+language (English or Italian) and the appearance.
 
 **On macOS** AccountFence also stays in the menu bar at the top: from its icon you open Claude or VS Code
-with an account without opening the window, and choose whether to open it at login.
+with an account without opening the window, and in **Settings** you choose
+whether to open it at login.
 
 ## VS Code
 

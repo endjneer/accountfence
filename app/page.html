@@ -49,6 +49,11 @@
   #list { display:grid; grid-template-columns:minmax(0,1fr); gap:22px 46px; }
   /* --c is the colour of the account, --ink the text that reads on it. */
   .plot { --fill:color-mix(in srgb, var(--c) 82%, #000); position:relative; display:flex; flex-direction:column; min-width:0; padding:24px; border-radius:28px; background:var(--c); background:var(--fill); color:var(--ink); }
+  .plot { cursor:grab; -webkit-user-select:none; user-select:none; }
+  .plot .folder, .plot .panel { cursor:default; }
+  .plot.lifted { opacity:.3; }
+  .plot.flying { position:fixed; z-index:9; margin:0; pointer-events:none; cursor:grabbing; box-shadow:0 24px 60px rgba(0,0,0,.4); rotate:1deg; }
+  .plot.flying::before { display:none; }
   .plot.pale { --fill:var(--c); }
   .plot .initial { position:absolute; inset:0; overflow:hidden; border-radius:inherit; pointer-events:none; }
   .plot .initial::before { content:attr(data-letter); position:absolute; right:-.04em; top:-.24em; font-size:15rem; line-height:1; font-weight:900; letter-spacing:-.06em; opacity:.13; }
@@ -97,10 +102,18 @@
   .menu .panel { position:absolute; z-index:2; right:0; top:42px; min-width:210px; padding:6px; border-radius:16px; background:var(--group); border:1px solid var(--border); box-shadow:0 14px 44px rgba(0,0,0,.22); }
   .menu .panel > button { display:block; width:100%; min-height:36px; padding:6px 12px; border-radius:10px; text-align:left; background:none; }
   .menu .panel > button:hover { background:var(--button); }
-  .settings .panel { padding:14px; min-width:236px; }
-  .settings .panel p { font-weight:600; margin-bottom:6px; }
-  .settings .panel p + * + p { margin-top:14px; }
-  .settings .theme label { flex:1; } .settings select { width:100%; }
+  button.round { display:grid; place-items:center; width:34px; height:34px; min-height:0; padding:0; border-radius:50%; }
+  .round svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; }
+  #settings h3 { margin:22px 4px 8px; font-size:.86rem; font-weight:600; color:var(--muted); }
+  .group { border-radius:16px; background:var(--field); }
+  .option { display:flex; align-items:center; gap:16px; min-height:52px; margin:0; padding:10px 14px; font-weight:400; }
+  .option:not([hidden]) ~ .option { border-top:1px solid var(--line); }
+  label.option { cursor:pointer; }
+  .option > div { flex:1; min-width:0; }
+  .option b { font-weight:600; } .option small { display:block; margin-top:1px; color:var(--muted); font-size:.84rem; line-height:1.35; }
+  #settings .theme { padding:4px; border-radius:16px; background:var(--field); }
+  #settings .theme label { flex:1; display:flex; flex-direction:column; align-items:center; gap:5px; width:auto; height:auto; padding:11px 6px 9px; border-radius:12px; font-size:.88rem; }
+  #settings .theme svg { width:20px; height:20px; }
   #vscode { display:flex; align-items:center; gap:18px; margin:20px 0 0; }
   #vscode > div { flex:1; min-width:0; }
   #vscode .muted { margin-top:2px; }
@@ -169,17 +182,7 @@
 <body>
 <header><div class="bar">
   <h1><svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#1c2430"/><circle cx="48" cy="64" r="26" fill="#3b82f6"/><circle cx="80" cy="64" r="26" fill="#ea580c"/><path d="M64 43.500a26 26 0 0 1 0 41a26 26 0 0 1 0-41z" fill="#1c2430"/></svg><span>AccountFence</span></h1>
-  <details class="menu settings"><summary aria-label="Settings" title="Settings"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h6M12 5h4M2 13h4M10 13h6"/><circle cx="10" cy="5" r="2"/><circle cx="8" cy="13" r="2"/></svg></summary>
-  <div class="panel">
-  <p>Appearance</p>
-  <fieldset class="theme" id="theme" aria-label="Appearance">
-    <label title="Automatic: follows the system"><input type="radio" name="theme" value="" aria-label="Automatic"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></label>
-    <label title="Light"><input type="radio" name="theme" value="light" aria-label="Light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.2v1.3M8 13.5v1.3M1.2 8h1.3M13.5 8h1.3M3.200 3.200l.9.9M11.900 11.900l.9.9M3.200 12.800l.9-.9M11.900 4.100l.9-.9"/></svg></label>
-    <label title="Dark"><input type="radio" name="theme" value="dark" aria-label="Dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.7A5.9 5.9 0 0 1 6.3 2.5a5.9 5.9 0 1 0 7.200 7.200z" stroke-linejoin="round"/></svg></label>
-  </fieldset>
-  <p>Language</p>
-  <select id="language" aria-label="Language"><option value="">Automatic</option><option value="en">English</option><option value="it">Italiano</option></select>
-  </div></details>
+  <button class="round" id="open-settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h6M12 5h4M2 13h4M10 13h6"/><circle cx="10" cy="5" r="2"/><circle cx="8" cy="13" r="2"/></svg></button>
   <button class="primary" id="add">Add account</button>
 </div></header>
 <main>
@@ -215,6 +218,27 @@
   </form>
 </dialog>
 
+<dialog id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">Settings</h2>
+  <h3>General</h3>
+  <div class="group">
+    <div class="option"><div><b>Language</b></div><select id="language" aria-label="Language"><option value="">Automatic</option><option value="en">English</option><option value="it">Italiano</option></select></div>
+    <label class="option native-only" id="login-row" hidden><div><b>Open at login</b><small id="login-note">AccountFence starts with the Mac and stays in the menu bar.</small></div><input type="checkbox" id="login"></label>
+  </div>
+  <h3 id="theme-name">Appearance</h3>
+  <fieldset class="theme" id="theme" aria-labelledby="theme-name">
+    <label title="Automatic: follows the system"><input type="radio" name="theme" value="" aria-label="Automatic"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg><span>Automatic</span></label>
+    <label><input type="radio" name="theme" value="light" aria-label="Light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.2v1.3M8 13.5v1.3M1.2 8h1.3M13.5 8h1.3M3.200 3.200l.9.9M11.900 11.900l.9.9M3.200 12.800l.9-.9M11.900 4.100l.9-.9"/></svg><span>Light</span></label>
+    <label><input type="radio" name="theme" value="dark" aria-label="Dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.7A5.9 5.9 0 0 1 6.3 2.5a5.9 5.9 0 1 0 7.200 7.200z" stroke-linejoin="round"/></svg><span>Dark</span></label>
+  </fieldset>
+  <h3>About</h3>
+  <div class="group">
+    <div class="option"><div><b>Version</b></div><span class="muted" id="version"></span></div>
+    <div class="option native-only" hidden><div><b>AccountFence is running</b><small>Closing the window leaves it in the menu bar.</small></div><button id="quit">Quit AccountFence</button></div>
+  </div>
+  <div class="actions"><button class="primary" id="settings-done">Done</button></div>
+</dialog>
+
 <dialog id="confirm" aria-labelledby="confirm-title">
   <h2 id="confirm-title"></h2>
   <p>Projects, history and login stay on this computer, but its folders will no longer be hidden from the other profiles.</p>
@@ -240,6 +264,17 @@ async function enter() {
 const IT = {
   "Appearance": "Aspetto",
   "Settings": "Impostazioni",
+  "Move back": "Sposta indietro",
+  "Move forward": "Sposta avanti",
+  "General": "Generali",
+  "Open at login": "Apri all'avvio",
+  "AccountFence starts with the Mac and stays in the menu bar.": "AccountFence parte con il Mac e resta nella barra dei menu.",
+  "Allow it in System Settings > General > Login Items.": "Consentilo in Impostazioni di Sistema > Generali > Elementi login.",
+  "About": "Informazioni",
+  "Version": "Versione",
+  "AccountFence is running": "AccountFence è in esecuzione",
+  "Closing the window leaves it in the menu bar.": "Se chiudi la finestra resta nella barra dei menu.",
+  "Quit AccountFence": "Esci da AccountFence",
   "Options for {0}": "Opzioni per {0}",
   "Language": "Lingua",
   "Automatic: follows the system": "Automatico: come il sistema",
@@ -358,13 +393,14 @@ async function run(via, body) {
 function show(d) {
   const same = JSON.stringify(d) === JSON.stringify(data);
   warn(d.warning);
-  if (same) return;
+  if (same || drag) return;
   data = d;
   if (!d.profiles.length && !setup) startSetup();
   if (setup && setup.step === 3) draw();
   $("note").textContent = d.os === "windows"
     ? T("On Windows files are kept apart by rules and checks. For a real sandbox, use the app inside WSL.")
     : T("Folders not assigned to a profile stay visible to every account.");
+  $("version").textContent = d.version;
   $("vscode").hidden = !d.vscode || !d.profiles.length;
   const yes = d.vscode === "yes";
   $("vscode-status").textContent = yes ? T("Connected") : T("Not connected: Claude in VS Code ignores the profiles");
@@ -401,6 +437,12 @@ function card(p) {
   const more = el("details", { className: "menu" }, el("summary", { ariaLabel: T("Options for {0}", p.name), innerHTML: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 9h.01M9 9h.01M14 9h.01" stroke-width="2.600"/></svg>' }),
     el("div", { className: "panel" },
       el("button", { textContent: T("Edit"), onclick: () => editor(p) }),
+      ...[[-1, "Move back"], [1, "Move forward"]].filter(([n]) => data.profiles[data.profiles.indexOf(p) + n])
+        .map(([n, text]) => el("button", { textContent: T(text), onclick: () => {
+          const ids = data.profiles.map(x => x.id), i = data.profiles.indexOf(p);
+          [ids[i], ids[i + n]] = [ids[i + n], ids[i]];
+          run("order", { ids });
+        } })),
       ...(ok ? [el("button", { textContent: T("Sign in again"), onclick: () => run("login", { id: p.id }) })] : []),
       el("button", { textContent: T("Remove"), className: "bad", onclick: () => { toRemove = p.id; $("confirm-title").textContent = T("Remove {0}?", p.name); $("confirm").showModal(); } })));
   const e = el("section", { className: "plot" },
@@ -410,18 +452,85 @@ function card(p) {
       textContent: ok ? T("Signed in") : p.signedInAs ? T("Wrong account: {0}", p.signedInAs) : T("Not signed in") }),
     ...(ok ? [] : [el("button", { className: "sign-in", textContent: p.signedInAs ? T("Sign in again") : T("Sign in"), onclick: () => run("login", { id: p.id }) })]),
     el("div", { className: "folders" }, ...p.folders.map((f, i) => folder(p, f, i, ok))));
+  e.dataset.id = p.id;
   e.firstChild.dataset.letter = [...p.name][0].toUpperCase();
   e.classList.toggle("pale", pale(p.color));
   e.style.setProperty("--c", p.color);
   e.style.setProperty("--ink", pale(p.color) ? "#111" : "#fff");
   return e;
 }
+// The accounts are put in order by dragging them. A copy follows the pointer; the real one moves in
+// the list, so the others make room at once. By touch the page scrolls: there is the menu.
+let drag = null;
+$("list").addEventListener("pointerdown", e => {
+  const card = e.target.closest(".plot");
+  if (!card || drag || e.button || e.pointerType === "touch" || data.profiles.length < 2 || e.target.closest("button, summary, .panel, .folder")) return;
+  drag = { card, x: e.clientX, y: e.clientY, before: [...$("list").children] };
+});
+function place(before) {
+  const old = new Map([...$("list").children].map(c => [c, c.getBoundingClientRect()]));
+  before();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const [c, r] of old) {
+    const n = c.getBoundingClientRect();
+    if (c !== drag?.card && (n.x !== r.x || n.y !== r.y)) c.animate([{ translate: `${r.x - n.x}px ${r.y - n.y}px` }, { translate: "0 0" }], { duration: 180, easing: "ease-out" });
+  }
+}
+function follow() {
+  const { copy, card, px, py } = drag;
+  copy.style.translate = `${px - drag.x}px ${py - drag.y}px`;
+  // Where each card belongs, not where the animation shows it: one passing by must not count.
+  const list = $("list"), r = list.getBoundingClientRect(), x = px - r.left + list.offsetLeft, y = py - r.top + list.offsetTop;
+  const over = [...list.children].find(c => x >= c.offsetLeft && x <= c.offsetLeft + c.offsetWidth && y >= c.offsetTop && y <= c.offsetTop + c.offsetHeight);
+  // After a swap the other card can end up under the pointer: it counts again only once left.
+  if (over === drag.last) return;
+  drag.last = over;
+  if (!over || over === card) return;
+  const all = [...list.children];
+  place(() => all.indexOf(over) > all.indexOf(card) ? over.after(card) : over.before(card));
+}
+addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (!drag.copy) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+    const r = drag.card.getBoundingClientRect();
+    drag.copy = drag.card.cloneNode(true);
+    drag.copy.classList.add("flying");
+    Object.assign(drag.copy.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+    document.body.append(drag.copy);
+    drag.card.classList.add("lifted");
+    drag.last = drag.card;
+    // Near the top or the bottom the page scrolls.
+    drag.timer = setInterval(() => {
+      const n = drag.py < 90 ? -12 : drag.py > innerHeight - 60 ? 12 : 0;
+      if (n) { scrollBy(0, n); follow(); }
+    }, 16);
+  }
+  drag.px = e.clientX; drag.py = e.clientY;
+  follow();
+});
+function drop(keep) {
+  if (!drag) return;
+  const { copy, card, before, timer } = drag;
+  drag = null;
+  if (!copy) return;
+  clearInterval(timer);
+  copy.remove();
+  card.classList.remove("lifted");
+  const now = [...$("list").children];
+  if (!keep) return $("list").replaceChildren(...before);
+  if (now.some((c, i) => c !== before[i])) run("order", { ids: now.map(c => c.dataset.id) });
+}
+addEventListener("pointerup", () => drop(true));
+addEventListener("pointercancel", () => drop(false));
+addEventListener("blur", () => drop(false));
 // A menu closes when something is chosen, on a click elsewhere and with Esc.
 addEventListener("click", e => {
   for (const m of document.querySelectorAll(".menu[open]"))
     if (!m.contains(e.target) || e.target.closest(".panel > button")) m.open = false;
 });
 addEventListener("keydown", e => {
+  if (e.key === "Escape") drop(false);
   if (e.key === "Escape") for (const m of document.querySelectorAll(".menu[open]")) { m.open = false; m.querySelector("summary").focus(); }
 });
 function editor(p) {
@@ -592,18 +701,35 @@ $("edit-form").onsubmit = async ev => {
   } catch (e) { $("error").textContent = e.message; }
 };
 const root = document.documentElement;
-// In the Mac app the window's title bar follows the theme picked here.
-const app = window.webkit?.messageHandlers?.theme;
-const tellApp = () => app?.postMessage(root.dataset.theme);
+// The Mac app also looks after what a page cannot do: title bar colour, opening at login, quitting.
+const app = window.webkit?.messageHandlers?.app;
+const tellApp = () => app?.postMessage({ theme: root.dataset.theme });
 root.classList.toggle("native", !!app);
 tellApp();
+for (const e of document.querySelectorAll(".native-only")) e.hidden = !app || e.id === "login-row";
+// Called by the app: "on", "off", "blocked" when macOS wants the user's permission, "" if it cannot.
+function loginState(v) {
+  $("login-row").hidden = !v;
+  $("login").checked = v === "on";
+  $("login-note").textContent = v === "blocked" ? T("Allow it in System Settings > General > Login Items.") : T("AccountFence starts with the Mac and stays in the menu bar.");
+}
+function openSettings() {
+  if ($("settings").open) return;
+  for (const d of document.querySelectorAll("dialog[open]")) d.close();
+  app?.postMessage({ login: "ask" });
+  $("settings").showModal();
+}
+$("open-settings").onclick = openSettings;
+$("settings-done").onclick = () => $("settings").close();
+$("login").onchange = e => app?.postMessage({ login: e.target.checked ? "on" : "off" });
+$("quit").onclick = () => app?.postMessage({ quit: true });
 for (const r of $("theme").querySelectorAll("input")) {
   r.checked = r.value === root.dataset.theme;
   r.onchange = () => { root.dataset.theme = r.value; tellApp(); call("prefs", { theme: r.value }).catch(e => warn(e.message)); };
 }
 $("language").value = root.dataset.choice;
 $("language").onchange = async e => {
-  try { await call("prefs", { language: e.target.value }); location.reload(); } catch (x) { warn(x.message); }
+  try { await call("prefs", { language: e.target.value }); sessionStorage.setItem("settings", "open"); location.reload(); } catch (x) { warn(x.message); }
 };
 $("add").onclick = startSetup;
 $("cancel").onclick = () => $("editor").close();
@@ -621,6 +747,8 @@ setInterval(async () => {
 }, 3000);
 enter().then(() => {
   if (code) new EventSource("/alive?c=" + code);
+  // The page reloads to change language: the settings stay open.
+  if (sessionStorage.getItem("settings")) { sessionStorage.removeItem("settings"); openSettings(); }
   run("profiles");
 });
 </script>

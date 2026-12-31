@@ -35,6 +35,13 @@ ui "click menu item \"Home\" of menu 1 of menu bar item 1 of menu bar 2 $of" >/d
 launched() { grep -qs "home" "$HOME"/.config/accountfence/launch/*.command; }
 wait_for launched || no "choosing an account in the menu does not start Claude"
 echo "✓ choosing an account in the menu starts Claude"
+# The settings show "Open at login" only once the app has answered the page.
+ui "click menu item \"Settings…\" of menu 1 of menu bar item \"AccountFence\" of menu bar 1 $of" >/dev/null
+sleep 3
+screencapture -x dist/settings.png
+settings() { ui "get entire contents of window 1 $of" | grep -q "Open at login"; }
+settings || settings || no "the settings do not offer to open at login"
+echo "✓ the settings and the app talk to each other"
 # With VS Code connected, each account also has "Open in VS Code".
 mkdir -p "$HOME/Library/Application Support/Code/User"
 "$M/accountfence" vscode connect || no "vscode connect"

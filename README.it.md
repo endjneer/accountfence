@@ -75,11 +75,12 @@ sistema dall'**[ultima versione](https://github.com/endjneer/accountfence/releas
    anche **Apri in VS Code**.
 
 Per altri account premi **Aggiungi account**. Nickname, colore e cartelle si cambiano con **Modifica**, nel
-menu **···** di ogni account. Il pulsante delle impostazioni in alto ha la lingua (italiano o inglese) e
-l'aspetto.
+menu **···** di ogni account. Trascina gli account per metterli nell'ordine che preferisci. Nelle
+**Impostazioni**, in alto, trovi la lingua (italiano o inglese) e l'aspetto.
 
 **Su Mac** AccountFence resta anche nella barra dei menu in alto: dalla sua icona apri Claude o VS Code con un
-account senza aprire la finestra, e scegli se aprirla all'avvio del Mac.
+account senza aprire la finestra, e nelle **Impostazioni** scegli se aprirla all'avvio
+del Mac.
 
 ## VS Code
 

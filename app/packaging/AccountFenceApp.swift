@@ -23,6 +23,7 @@ let italian = [
     "Open in VS Code": "Apri in VS Code",
     "Open at login": "Apri all'avvio",
     "Quit AccountFence": "Esci da AccountFence",
+    "Settings…": "Impostazioni…",
     "Hide AccountFence": "Nascondi AccountFence",
     "About AccountFence": "Informazioni su AccountFence",
     "Edit": "Modifica", "Undo": "Annulla", "Redo": "Ripristina", "Cut": "Taglia", "Copy": "Copia",
@@ -169,12 +170,39 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     @objc func toggleLogin() {
         guard #available(macOS 13, *) else { return }
+        setLogin(SMAppService.mainApp.status != .enabled)
+        tellLogin()
+    }
+
+    func setLogin(_ on: Bool) {
+        guard #available(macOS 13, *) else { return }
+        let service = SMAppService.mainApp
         do {
-            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
+            if on { try service.register() } else { try service.unregister() }
         } catch {
+            // Turned off by the user in System Settings: only there it can be allowed again.
+            if service.status == .requiresApproval { return SMAppService.openSystemSettingsLoginItems() }
             NSApp.activate(ignoringOtherApps: true)
             NSAlert(error: error).runModal()
         }
+    }
+
+    // The settings in the page show the same choice as the menu.
+    func tellLogin() {
+        var state = ""
+        if #available(macOS 13, *) {
+            switch SMAppService.mainApp.status {
+            case .enabled: state = "on"
+            case .requiresApproval: state = "blocked"
+            default: state = "off"
+            }
+        }
+        (window?.contentView as? WKWebView)?.evaluateJavaScript("loginState('\(state)')")
+    }
+
+    @objc func showSettings() {
+        showWindow()
+        (window?.contentView as? WKWebView)?.evaluateJavaScript("openSettings()")
     }
 
     // Without these menus the window would not have copy and paste, nor ⌘W and ⌘Q.
@@ -188,6 +216,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             bar.addItem(holder)
         }
         menu("AccountFence", [("About AccountFence", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
+                              ("Settings…", #selector(showSettings), ","),
                               ("Hide AccountFence", #selector(NSApplication.hide(_:)), "h"),
                               ("Quit AccountFence", #selector(NSApplication.terminate(_:)), "q")])
         menu("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"),
@@ -234,7 +263,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func open(_ url: URL) {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        config.userContentController.add(self, name: "theme")
+        config.userContentController.add(self, name: "app")
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 940, height: 720), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -271,8 +300,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
-        let names: [String: NSAppearance.Name] = ["light": .aqua, "dark": .darkAqua]
-        window?.appearance = (m.body as? String).flatMap { names[$0] }.flatMap { NSAppearance(named: $0) }
+        guard let d = m.body as? [String: Any] else { return }
+        if let theme = d["theme"] as? String {
+            let names: [String: NSAppearance.Name] = ["light": .aqua, "dark": .darkAqua]
+            window?.appearance = names[theme].flatMap { NSAppearance(named: $0) }
+        }
+        if let login = d["login"] as? String {
+            if login != "ask" { setLogin(login == "on") }
+            tellLogin()
+        }
+        if d["quit"] != nil { NSApp.terminate(nil) }
     }
 
     // The window shows only our page.
