@@ -58,7 +58,8 @@ sistema dall'**[ultima versione](https://github.com/endjneer/accountfence/releas
   comunque**. Per avere il comando `accountfence` nel terminale lancia
   `mkdir -p ~/.local/bin && ln -sf /Applications/AccountFence.app/Contents/MacOS/accountfence ~/.local/bin/`.
   Per evitare il blocco usa `accountfence-VERSIONE-mac.tar.gz`: estrailo e lancia `bash install-mac.sh`,
-  che firma l'app solo per il tuo Mac e la mette in `~/Applications`.
+  che mette l'app in `~/Applications`. Prima di aggiornare, esci da AccountFence dalla sua icona nella barra
+  dei menu.
 
 ## Uso
 
@@ -72,8 +73,12 @@ sistema dall'**[ultima versione](https://github.com/endjneer/accountfence/releas
    - **Fine:** se usi VS Code puoi collegarlo subito.
 3. **Apri Claude** accanto alla cartella. Due account possono lavorare insieme.
 
-Per altri account premi **Aggiungi account**. Nickname, colore e cartelle si cambiano con **Modifica**.
-In alto scegli la lingua (italiano o inglese) e l'aspetto: automatico, chiaro o scuro.
+Per altri account premi **Aggiungi account**. Nickname, colore e cartelle si cambiano con **Modifica**, nel
+menu **···** di ogni account. Il pulsante delle impostazioni in alto ha la lingua (italiano o inglese) e
+l'aspetto.
+
+**Su Mac** AccountFence resta anche nella barra dei menu in alto: dalla sua icona avvii Claude con un account
+senza aprire la finestra, e scegli se aprirla all'accensione.
 
 ## VS Code
 
@@ -86,6 +91,8 @@ aperto almeno una volta una cartella di WSL in VS Code.
   si fa dall'app, non dal pannello di VS Code.
 - **Conversazioni passate:** vedi quelle del profilo. Se prima usavi quella cartella senza profili,
   l'elenco continua a mostrare le vecchie conversazioni di `~/.claude`.
+- **Nessuna cartella aperta:** Claude non parte, perché non può sapere quale account usare. Usa File > Apri
+  cartella.
 - **Una finestra per cartella.** Se apri più cartelle insieme, conta quella in cui parte Claude.
 - **Cosa perdi:** Claude non può leggere i terminali e le schede aperte di VS Code. È un limite
   dell'estensione quando la si avvia da un altro programma.

@@ -6,42 +6,71 @@
 <title>AccountFence</title>
 <style>
   @font-face { font-family:Figtree; font-weight:300 900; src:url("data:font/woff2;base64,{{font}}") format("woff2"); }
-  /* macOS 27 look: one translucent toolbar, rounded groups with separators, capsule buttons.
+  /* Each account is a plot of land in its own colour, with the fence between one and the next.
      The dark colours appear twice: for the system theme and for the one picked by hand. */
   :root {
     color-scheme:light;
-    --bg:#f2f2f7; --bar:rgba(250,250,252,.78); --group:#fff; --sheet:rgba(250,250,252,.94);
+    --bg:#f4f4f8; --bar:rgba(250,250,252,.78); --group:#fff; --sheet:rgba(250,250,252,.94);
     --text:#1d1d1f; --muted:#626267; --line:rgba(60,60,67,.14); --border:rgba(0,0,0,.07);
     --button:rgba(118,118,128,.13); --button-hover:rgba(118,118,128,.22); --field:rgba(118,118,128,.09); --selected:#fff;
     --accent:#0071e3; --accent-hover:#0066cc; --off:#d1d1d6; --bad:#c5221b; --good:#187a36; --bad-bg:rgba(255,56,60,.1); --good-bg:rgba(52,199,89,.15);
-    --shadow:0 1px 2px rgba(0,0,0,.04), 0 6px 20px rgba(0,0,0,.04);
+    --shadow:0 1px 2px rgba(0,0,0,.04), 0 10px 30px rgba(0,0,0,.05); --fence:#1c2430;
   }
   @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { color-scheme:dark;
-    --bg:#161618; --bar:rgba(36,36,38,.75); --group:#242426; --sheet:rgba(44,44,46,.94);
+    --bg:#131316; --bar:rgba(36,36,38,.75); --group:#1f1f23; --sheet:rgba(44,44,46,.94);
     --text:#f5f5f7; --muted:#a1a1a8; --line:rgba(255,255,255,.1); --border:rgba(255,255,255,.08);
     --button:rgba(255,255,255,.1); --button-hover:rgba(255,255,255,.17); --field:rgba(255,255,255,.07); --selected:#636366;
     --accent:#0a78e8; --accent-hover:#0070dc; --off:#55555a; --bad:#ff8078; --good:#4cd471; --bad-bg:rgba(255,66,69,.17); --good-bg:rgba(48,209,88,.16);
-    --shadow:none; } }
+    --shadow:none; --fence:#d9dde6; } }
   :root[data-theme=dark] { color-scheme:dark;
-    --bg:#161618; --bar:rgba(36,36,38,.75); --group:#242426; --sheet:rgba(44,44,46,.94);
+    --bg:#131316; --bar:rgba(36,36,38,.75); --group:#1f1f23; --sheet:rgba(44,44,46,.94);
     --text:#f5f5f7; --muted:#a1a1a8; --line:rgba(255,255,255,.1); --border:rgba(255,255,255,.08);
     --button:rgba(255,255,255,.1); --button-hover:rgba(255,255,255,.17); --field:rgba(255,255,255,.07); --selected:#636366;
     --accent:#0a78e8; --accent-hover:#0070dc; --off:#55555a; --bad:#ff8078; --good:#4cd471; --bad-bg:rgba(255,66,69,.17); --good-bg:rgba(48,209,88,.16);
-    --shadow:none; }
+    --shadow:none; --fence:#d9dde6; }
   * { box-sizing:border-box; }
   html { background:var(--bg); scroll-padding-top:72px; }
   body { margin:0; color:var(--text); font:15px/1.45 Figtree, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI Variable", "Segoe UI", Ubuntu, sans-serif; -webkit-font-smoothing:antialiased; }
-  header { position:sticky; top:0; z-index:1; background:var(--bar); -webkit-backdrop-filter:blur(24px) saturate(180%); backdrop-filter:blur(24px) saturate(180%); border-bottom:1px solid var(--line); }
-  .bar { max-width:720px; min-height:56px; margin:0 auto; padding:10px 20px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
-  main { max-width:720px; margin:0 auto; padding:24px 20px 56px; }
-  h1 { font-size:1.3rem; font-weight:800; letter-spacing:-.025em; margin:0 auto 0 0; }
+  header { position:sticky; top:0; z-index:5; background:var(--bar); -webkit-backdrop-filter:blur(24px) saturate(180%); backdrop-filter:blur(24px) saturate(180%); border-bottom:1px solid var(--line); }
+  .bar { max-width:980px; min-height:60px; margin:0 auto; padding:10px 24px; display:flex; gap:10px; align-items:center; }
+  main { max-width:980px; margin:0 auto; padding:28px 24px 56px; }
+  h1 { display:flex; align-items:center; gap:10px; font-size:1.2rem; font-weight:800; letter-spacing:-.025em; margin:0 auto 0 0; }
+  h1 svg { width:34px; height:34px; flex:none; border-radius:9px; box-shadow:0 0 0 1px var(--line); }
+  .native .bar { min-height:44px; padding-top:0; } /* under the title bar of the Mac window */
+  .native header { background:var(--bg); -webkit-backdrop-filter:none; backdrop-filter:none; border:0; }
   h2 { font-size:1.12rem; font-weight:700; letter-spacing:-.012em; margin:0; overflow-wrap:anywhere; }
   .setup > form > h2 { font-size:1.75rem; line-height:1.2; font-weight:800; letter-spacing:-.03em; }
-  ul li span, textarea, .path { font-family:ui-monospace, "SF Mono", "Cascadia Mono", "Ubuntu Mono", Consolas, monospace !important; font-size:.86rem !important; }
+  textarea, .path { font-family:ui-monospace, "SF Mono", "Cascadia Mono", "Ubuntu Mono", Consolas, monospace !important; font-size:.86rem !important; }
   p { margin:0; }
   .muted { color:var(--muted); font-size:.93rem; overflow-wrap:anywhere; }
-  #note { padding:0 16px; font-size:.86rem; }
-  .card { background:var(--group); border:1px solid var(--border); border-radius:18px; box-shadow:var(--shadow); padding:16px; margin-bottom:16px; }
+  #note { margin-top:18px; font-size:.88rem; text-align:center; }
+  .card { background:var(--group); border:1px solid var(--border); border-radius:22px; box-shadow:var(--shadow); padding:18px; margin-bottom:16px; }
+  #setup { max-width:680px; margin:0 auto; }
+  #list { display:grid; grid-template-columns:minmax(0,1fr); gap:22px 46px; }
+  /* --c is the colour of the account, --ink the text that reads on it. */
+  .plot { --fill:color-mix(in srgb, var(--c) 82%, #000); position:relative; display:flex; flex-direction:column; min-width:0; padding:24px; border-radius:28px; background:var(--c); background:var(--fill); color:var(--ink); }
+  .plot.pale { --fill:var(--c); }
+  .plot .initial { position:absolute; inset:0; overflow:hidden; border-radius:inherit; pointer-events:none; }
+  .plot .initial::before { content:attr(data-letter); position:absolute; right:-.04em; top:-.24em; font-size:15rem; line-height:1; font-weight:900; letter-spacing:-.06em; opacity:.13; }
+  .plot > :not(.initial) { position:relative; }
+  .plot > .heading { align-items:flex-start; z-index:1; } .plot > .heading:has([open]) { z-index:3; }
+  .plot h2 { font-size:clamp(1.9rem, 1.4rem + 1.6vw, 2.5rem); line-height:1.05; font-weight:850; letter-spacing:-.04em; }
+  .plot .muted { color:inherit; margin-top:4px; }
+  .plot .state { display:flex; align-items:center; align-self:flex-start; gap:7px; margin:18px 0 0; padding:3px 12px 3px 10px; border-radius:99px; color:inherit; background:color-mix(in srgb, var(--ink) 16%, transparent); }
+  .state::before { content:""; width:8px; height:8px; flex:none; border-radius:50%; background:currentColor; }
+  .state.bad::before { background:none; box-shadow:inset 0 0 0 2px currentColor; }
+  .plot .menu summary { background:color-mix(in srgb, var(--ink) 16%, transparent); }
+  .plot .menu summary:hover, .plot .menu[open] summary { background:color-mix(in srgb, var(--ink) 28%, transparent); }
+  .plot .menu .panel { color:var(--text); }
+  .plot > .sign-in { margin-top:14px; min-height:44px; background:var(--ink); color:var(--fill); }
+  .plot > .sign-in:hover { background:color-mix(in srgb, var(--ink) 88%, var(--fill)); }
+  .plot :focus-visible { outline-color:var(--ink); } .plot .panel :focus-visible { outline-color:var(--accent); }
+  @media (min-width:720px) {
+    #list { grid-template-columns:repeat(2, minmax(0,1fr)); }
+    #list > :last-child:nth-child(odd) { grid-column:1 / -1; }
+    .plot:nth-child(2n)::before { content:""; position:absolute; top:6px; bottom:6px; left:-31px; width:16px;
+      background:radial-gradient(circle at 50% 50%, var(--fence) 0 4.5px, transparent 5.1px) 50% 0 / 16px 26px repeat-y, linear-gradient(var(--fence), var(--fence)) 50% 0 / 3px 100% no-repeat; }
+  }
   .setup .card { padding:24px; border-radius:22px; }
   .heading { display:flex; gap:12px; align-items:center; }
   .heading > div { flex:1; min-width:0; }
@@ -50,9 +79,32 @@
   .good { color:var(--good); } .bad { color:var(--bad); }
   .pill { padding:3px 10px; border-radius:99px; background:var(--button); max-width:50%; overflow-wrap:anywhere; }
   .pill.good { background:var(--good-bg); } .pill.bad { background:var(--bad-bg); }
-  ul { list-style:none; margin:12px 0 0 50px; padding:0; }
-  li { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:9px 0; border-top:1px solid var(--line); }
-  li span { overflow-wrap:anywhere; min-width:0; }
+  .folders { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin-top:auto; padding-top:22px; }
+  button.folder { display:flex; align-items:center; gap:12px; width:100%; min-height:60px; padding:9px 10px 9px 14px; border-radius:16px; text-align:left; color:var(--text); background:var(--group); transition:transform .15s; }
+  button.folder:hover:enabled { background:var(--group); }
+  .folder:hover:enabled .do { background:var(--fill); color:var(--ink); }
+  button.folder:disabled { opacity:.55; }
+  button.folder:active:enabled { transform:scale(.985); }
+  .folder > svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linejoin:round; color:var(--muted); }
+  .folder .where { flex:1; min-width:0; }
+  .folder b, .folder small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .folder small { color:var(--muted); font-weight:400; font-size:.8rem; }
+  .folder .do { flex:none; padding:5px 14px; border-radius:99px; background:var(--button); font-size:.88rem; transition:background .15s, color .15s; }
+  details.menu { position:relative; flex:none; }
+  .menu summary { display:grid; place-items:center; width:34px; height:34px; border-radius:50%; list-style:none; cursor:pointer; background:var(--button); }
+  .menu summary::-webkit-details-marker { display:none; }
+  .menu summary:hover, .menu[open] summary { background:var(--button-hover); }
+  .menu summary svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  .menu .panel { position:absolute; z-index:2; right:0; top:42px; min-width:210px; padding:6px; border-radius:16px; background:var(--group); border:1px solid var(--border); box-shadow:0 14px 44px rgba(0,0,0,.22); }
+  .menu .panel > button { display:block; width:100%; min-height:36px; padding:6px 12px; border-radius:10px; text-align:left; background:none; }
+  .menu .panel > button:hover { background:var(--button); }
+  .settings .panel { padding:14px; min-width:236px; }
+  .settings .panel p { font-weight:600; margin-bottom:6px; }
+  .settings .panel p + * + p { margin-top:14px; }
+  .settings .theme label { flex:1; } .settings select { width:100%; }
+  #vscode { display:flex; align-items:center; gap:18px; margin:20px 0 0; }
+  #vscode > div { flex:1; min-width:0; }
+  #vscode .muted { margin-top:2px; }
   button { font:inherit; font-weight:600; min-height:30px; padding:4px 14px; border-radius:99px; border:0; background:var(--button); color:var(--text); cursor:pointer; flex:none; transition:background .15s; }
   select { appearance:none; font:inherit; font-weight:600; height:30px; padding:0 14px; border:0; border-radius:99px; background:var(--button); color:var(--text); cursor:pointer; }
   select:hover { background:var(--button-hover); }
@@ -65,7 +117,6 @@
   button:disabled { opacity:.4; cursor:default; }
   :focus-visible { outline:3px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset:2px; }
   .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
-  .card > .heading + ul + .actions { margin:0 0 0 50px; padding-top:12px; border-top:1px solid var(--line); }
   .warning { background:var(--bad-bg); box-shadow:none; }
   .theme { display:flex; margin:0; padding:2px; border:0; border-radius:99px; background:var(--button); }
   .theme label { margin:0; display:grid; place-items:center; width:34px; height:26px; border-radius:99px; color:var(--muted); cursor:pointer; }
@@ -109,7 +160,7 @@
   .setup h2 + .muted { margin-top:4px; }
   .setup .bad { margin-top:12px; } .setup .status, .setup .pill { margin-top:0; }
   .entry { border-top:1px solid var(--line); margin-top:20px; padding-top:18px; }
-  @media (max-width:480px) { ul, .card > .heading + ul + .actions { margin-left:0; } .heading { flex-wrap:wrap; } .pill { max-width:none; } .setup .card { padding:18px; } }
+  @media (max-width:560px) { .bar, main { padding-left:16px; padding-right:16px; } #vscode { flex-direction:column; align-items:stretch; gap:12px; } .plot { padding:18px; } .setup .card { padding:18px; } }
   @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
   @media (prefers-reduced-transparency: reduce) { header { background:var(--group); } dialog { background:var(--group); } }
   @media (prefers-contrast: more) { :root { --border:currentColor; --line:var(--muted); } input, textarea, button { box-shadow:0 0 0 1px var(--muted); } }
@@ -118,13 +169,18 @@
 </head>
 <body>
 <header><div class="bar">
-  <h1>AccountFence</h1>
+  <h1><svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#1c2430"/><circle cx="48" cy="64" r="26" fill="#3b82f6"/><circle cx="80" cy="64" r="26" fill="#ea580c"/><path d="M64 43.500a26 26 0 0 1 0 41a26 26 0 0 1 0-41z" fill="#1c2430"/></svg><span>AccountFence</span></h1>
+  <details class="menu settings"><summary aria-label="Settings" title="Settings"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h6M12 5h4M2 13h4M10 13h6"/><circle cx="10" cy="5" r="2"/><circle cx="8" cy="13" r="2"/></svg></summary>
+  <div class="panel">
+  <p>Appearance</p>
   <fieldset class="theme" id="theme" aria-label="Appearance">
     <label title="Automatic: follows the system"><input type="radio" name="theme" value="" aria-label="Automatic"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></label>
     <label title="Light"><input type="radio" name="theme" value="light" aria-label="Light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.2v1.3M8 13.5v1.3M1.2 8h1.3M13.5 8h1.3M3.200 3.200l.9.9M11.900 11.900l.9.9M3.200 12.800l.9-.9M11.900 4.100l.9-.9"/></svg></label>
     <label title="Dark"><input type="radio" name="theme" value="dark" aria-label="Dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.7A5.9 5.9 0 0 1 6.3 2.5a5.9 5.9 0 1 0 7.200 7.200z" stroke-linejoin="round"/></svg></label>
   </fieldset>
-  <select id="language" aria-label="Language"><option value="">Language: auto</option><option value="en">English</option><option value="it">Italiano</option></select>
+  <p>Language</p>
+  <select id="language" aria-label="Language"><option value="">Automatic</option><option value="en">English</option><option value="it">Italiano</option></select>
+  </div></details>
   <button class="primary" id="add">Add account</button>
 </div></header>
 <main>
@@ -133,10 +189,12 @@
   <div id="accounts">
   <div id="list" aria-live="polite"></div>
   <section class="card" id="vscode" hidden>
+    <div>
     <h2>VS Code</h2>
     <p class="status" id="vscode-status"></p>
     <p class="muted">The Claude extension will use the profile that owns the open folder. Reload the VS Code window after changing this.</p>
-    <div class="actions"><button id="connect"></button></div>
+    </div>
+    <button id="connect"></button>
   </section>
   <p class="muted" id="note"></p>
   </div>
@@ -182,8 +240,9 @@ async function enter() {
 // Texts are in English and are the keys of the Italian translation; {0} is the variable part.
 const IT = {
   "Appearance": "Aspetto",
+  "Settings": "Impostazioni",
+  "Options for {0}": "Opzioni per {0}",
   "Language": "Lingua",
-  "Language: auto": "Lingua: auto",
   "Automatic: follows the system": "Automatico: come il sistema",
   "Automatic": "Automatico",
   "Light": "Chiaro",
@@ -291,7 +350,7 @@ function el(tag, props, ...children) {
   e.append(...children);
   return e;
 }
-function warn(testo) { $("warning").textContent = testo; $("warning").hidden = !testo; }
+function warn(text) { $("warning").textContent = text; $("warning").hidden = !text; }
 async function run(via, body) {
   try { show(await call(via, body)); } catch (e) { warn(e.message); }
 }
@@ -315,26 +374,51 @@ function show(d) {
   $("list").replaceChildren(...d.profiles.map(card));
 }
 // Square with the nickname's initial; the letter is black on light colours.
+const pale = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return r * .299 + g * .587 + b * .114 > 165; };
 function icon(p) {
   const e = el("span", { className: "icon", textContent: ([...p.name.trim()][0] || "").toUpperCase(), ariaHidden: "true" });
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(p.color.slice(i, i + 2), 16));
   e.style.background = p.color;
-  e.style.color = r * .299 + g * .587 + b * .114 > 165 ? "#1d1d1f" : "#fff";
+  e.style.color = pale(p.color) ? "#1d1d1f" : "#fff";
   return e;
 }
-function card(p) {
-  const ok = p.signedInAs.toLowerCase() === p.email.toLowerCase();
-  const status = el("p", { className: "status pill " + (ok ? "good" : "bad"),
-    textContent: ok ? T("Signed in") : p.signedInAs ? T("Wrong account: {0}", p.signedInAs) : T("Not signed in") });
-  const login = el("button", { textContent: ok ? T("Sign in again") : T("Sign in"), className: ok ? "" : "primary", onclick: () => run("login", { id: p.id }) });
-  return el("section", { className: "card" },
-    el("div", { className: "heading" }, icon(p), el("div", {}, el("h2", { textContent: p.name }), el("p", { className: "muted", textContent: p.email })), status),
-    el("ul", {}, ...p.folders.map((c, i) => el("li", {}, el("span", { textContent: c }),
-      el("button", { textContent: T("Open Claude"), ariaLabel: T("Open Claude in {0}", c), className: ok ? "primary" : "", disabled: !ok, onclick: () => run("open", { id: p.id, index: i }) })))),
-    el("div", { className: "actions" }, login,
-      el("button", { textContent: T("Edit"), onclick: () => editor(p) }),
-      el("button", { textContent: T("Remove"), onclick: () => { toRemove = p.id; $("confirm-title").textContent = T("Remove {0}?", p.name); $("confirm").showModal(); } })));
+const folderIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 5.500a1.500 1.500 0 0 1 1.500-1.500h3.600l1.900 2h6.500a1.500 1.500 0 0 1 1.500 1.500v7a1.500 1.500 0 0 1-1.500 1.500h-12a1.500 1.500 0 0 1-1.500-1.500z"/></svg>';
+const tilde = path => path === data.home || path.startsWith(data.home + "/") ? "~" + path.slice(data.home.length) : path;
+function folder(p, path, i, ok) {
+  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const b = el("button", { className: "folder", title: path, ariaLabel: T("Open Claude in {0}", path), disabled: !ok, onclick: () => run("open", { id: p.id, index: i }) });
+  b.innerHTML = folderIcon;
+  b.append(el("span", { className: "where" }, el("b", { textContent: path.slice(cut + 1) || path }), el("small", { textContent: tilde(path.slice(0, cut) || path) })),
+    el("span", { className: "do", textContent: T("Open Claude") }));
+  return b;
 }
+function card(p) {
+  const ok = signedIn(p);
+  const more = el("details", { className: "menu" }, el("summary", { ariaLabel: T("Options for {0}", p.name), innerHTML: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 9h.01M9 9h.01M14 9h.01" stroke-width="2.600"/></svg>' }),
+    el("div", { className: "panel" },
+      el("button", { textContent: T("Edit"), onclick: () => editor(p) }),
+      ...(ok ? [el("button", { textContent: T("Sign in again"), onclick: () => run("login", { id: p.id }) })] : []),
+      el("button", { textContent: T("Remove"), className: "bad", onclick: () => { toRemove = p.id; $("confirm-title").textContent = T("Remove {0}?", p.name); $("confirm").showModal(); } })));
+  const e = el("section", { className: "plot" },
+    el("div", { className: "initial" }),
+    el("div", { className: "heading" }, el("div", {}, el("h2", { textContent: p.name }), el("p", { className: "muted", textContent: p.email })), more),
+    el("p", { className: "status state " + (ok ? "good" : "bad"),
+      textContent: ok ? T("Signed in") : p.signedInAs ? T("Wrong account: {0}", p.signedInAs) : T("Not signed in") }),
+    ...(ok ? [] : [el("button", { className: "sign-in", textContent: p.signedInAs ? T("Sign in again") : T("Sign in"), onclick: () => run("login", { id: p.id }) })]),
+    el("div", { className: "folders" }, ...p.folders.map((f, i) => folder(p, f, i, ok))));
+  e.firstChild.dataset.letter = [...p.name][0].toUpperCase();
+  e.classList.toggle("pale", pale(p.color));
+  e.style.setProperty("--c", p.color);
+  e.style.setProperty("--ink", pale(p.color) ? "#111" : "#fff");
+  return e;
+}
+// A menu closes when something is chosen, on a click elsewhere and with Esc.
+addEventListener("click", e => {
+  for (const m of document.querySelectorAll(".menu[open]"))
+    if (!m.contains(e.target) || e.target.closest(".panel > button")) m.open = false;
+});
+addEventListener("keydown", e => {
+  if (e.key === "Escape") for (const m of document.querySelectorAll(".menu[open]")) { m.open = false; m.querySelector("summary").focus(); }
+});
 function editor(p) {
   editing = p;
   const f = $("edit-form").elements;
@@ -386,10 +470,10 @@ function draw(focusFirst) {
     scrollTo(0, 0);
   }
 }
-function footer(testo, back, backText) {
+function footer(label, back, backText) {
   return el("div", { className: "footer" },
     back ? el("button", { type: "button", textContent: backText || T("Back"), onclick: back }) : el("span"),
-    el("button", { className: "primary", textContent: testo }));
+    el("button", { className: "primary", textContent: label }));
 }
 function step1() {
   const v = setup.entries;
@@ -503,9 +587,14 @@ $("edit-form").onsubmit = async ev => {
   } catch (e) { $("error").textContent = e.message; }
 };
 const root = document.documentElement;
+// In the Mac app the window's title bar follows the theme picked here.
+const app = window.webkit?.messageHandlers?.theme;
+const tellApp = () => app?.postMessage(root.dataset.theme);
+root.classList.toggle("native", !!app);
+tellApp();
 for (const r of $("theme").querySelectorAll("input")) {
   r.checked = r.value === root.dataset.theme;
-  r.onchange = () => { root.dataset.theme = r.value; call("prefs", { theme: r.value }).catch(e => warn(e.message)); };
+  r.onchange = () => { root.dataset.theme = r.value; tellApp(); call("prefs", { theme: r.value }).catch(e => warn(e.message)); };
 }
 $("language").value = root.dataset.choice;
 $("language").onchange = async e => {

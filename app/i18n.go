@@ -185,7 +185,8 @@ var italian = map[string]string{
 	"\nAll good.":               "\nTutto a posto.",
 	"\nOn Windows files are kept apart by rules and checks, not by a sandbox: see the README.": "\nSu Windows la separazione dei file si basa su regole e controlli, non su una sandbox: vedi il README.",
 	// vscode.go
-	"%s does not belong to any profile: add it to one in AccountFence":     "%s non appartiene a nessun profilo: aggiungila a un profilo in AccountFence",
+	"no folder is open in VS Code. Use File > Open Folder and pick a folder of one of your accounts, such as %s": "in VS Code non è aperta nessuna cartella. Usa File > Apri cartella e scegli una cartella di uno dei tuoi account, per esempio %s",
+	"%s does not belong to any profile: add it to one in AccountFence":                                           "%s non appartiene a nessun profilo: aggiungila a un profilo in AccountFence",
 	"--settings is not valid: %w":                                          "--settings non è valido: %w",
 	"%s is missing: reinstall AccountFence":                                "manca %s: reinstalla AccountFence",
 	"VS Code not found: open it at least once (on WSL, with a WSL folder)": "non trovo VS Code: aprilo almeno una volta (in WSL, con una cartella di WSL)",

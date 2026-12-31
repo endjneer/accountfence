@@ -66,13 +66,11 @@ jobs:
       - name: End to end on macOS
         if: runner.os == 'macOS'
         run: |
-          cd app && mkdir m
-          GOARCH=arm64 go build -o m/accountfence-arm64 . && GOARCH=amd64 go build -o m/accountfence-amd64 .
-          sed 's/VERSION/0/' packaging/Info.plist > m/Info.plist
-          cp packaging/icon.icns packaging/install-mac.sh m/
-          bash m/install-mac.sh && "$HOME/.local/bin/accountfence" version
+          cd app && bash packaging/mac.sh
+          tar -xzf dist/*-mac.tar.gz -C "$RUNNER_TEMP"
+          bash "$RUNNER_TEMP"/accountfence-*-mac/install-mac.sh && "$HOME/.local/bin/accountfence" version
+          rm -rf "$HOME/Applications/AccountFence.app"
           # The rest is checked on the app from the disk image, the one most people install.
-          bash packaging/dmg.sh
           disk="$(hdiutil attach -nobrowse -readonly dist/AccountFence-0.0.0.dmg | grep -o '/Volumes/.*')"
           ls -la "$disk"
           out="$("$disk/AccountFence.app/Contents/MacOS/accountfence" window --no-browser 2>&1)" && { echo "opened from the disk image"; exit 1; }
@@ -81,11 +79,14 @@ jobs:
           hdiutil detach "$disk"
           A="/Applications/AccountFence.app/Contents/MacOS"
           codesign --verify --strict --verbose /Applications/AccountFence.app
-          lipo "$A/accountfence" -verify_arch arm64 x86_64
+          for f in accountfence AccountFenceApp; do lipo "$A/$f" -verify_arch arm64 x86_64; done
           bash packaging/e2e.sh "$A/accountfence" "$A/accountfence-vscode"
+      - name: Window and menu bar icon on macOS
+        if: runner.os == 'macOS'
+        run: bash app/packaging/e2e-mac-window.sh
       - uses: actions/upload-artifact@v4
         if: runner.os == 'macOS'
-        with: { name: mac-dmg, path: app/dist/*.dmg, retention-days: 7 }
+        with: { name: mac, path: "app/dist/*", retention-days: 7 }
       - name: End to end on Windows
         if: runner.os == 'Windows'
         run: |

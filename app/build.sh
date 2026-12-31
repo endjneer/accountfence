@@ -1,5 +1,6 @@
 #!/bin/bash
-# Writes to app/dist: .deb and .tar.gz for Linux (amd64, arm64), .tar.gz for macOS, Setup for Windows.
+# Writes to app/dist: .deb and .tar.gz for Linux (amd64, arm64), Setup for Windows.
+# The Mac packages are built on a Mac by packaging/mac.sh.
 # Needs go, dpkg-deb and makensis (apt install nsis).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -43,13 +44,6 @@ Description: Several Claude Code accounts on one computer, kept apart
 END
   dpkg-deb --root-owner-group -b "$d" "dist/accountfence_${V}_$arch.deb" >/dev/null
 done
-
-m="$work/accountfence-$V-mac"
-mkdir -p "$m"
-for arch in amd64 arm64; do build darwin "$arch" "$m/accountfence-$arch" ""; done
-sed "s/VERSION/$V/" packaging/Info.plist > "$m/Info.plist"
-cp packaging/icon.icns packaging/install-mac.sh ../README.md ../README.it.md ../LICENSE font/OFL.txt "$m/"
-tar -C "$work" --owner=0 --group=0 -czf "dist/$(basename "$m").tar.gz" "$(basename "$m")"
 
 w="$work/win"
 mkdir -p "$w"

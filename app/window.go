@@ -259,7 +259,7 @@ func (s *server) list(w http.ResponseWriter) {
 		}
 	}
 	wg.Wait()
-	d := map[string]any{"profiles": views, "os": runtime.GOOS, "warning": "", "existing": "", "vscode": s.a.vscodeStatus()}
+	d := map[string]any{"profiles": views, "os": runtime.GOOS, "home": s.a.Home, "warning": "", "existing": "", "vscode": s.a.vscodeStatus()}
 	if _, err := findClaude(s.a.Home); err != nil {
 		d["warning"] = err.Error()
 	} else if err := checkSandbox(); err != nil {
@@ -303,6 +303,9 @@ func newServer(a Environment, host string) *server {
 func window(a Environment, open bool) error {
 	if err := checkPlace(); err != nil {
 		return err
+	}
+	if open && openApp() {
+		return nil
 	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
