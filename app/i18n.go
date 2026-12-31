@@ -1,0 +1,191 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"sync/atomic"
+)
+
+// Texts in the code are in English and are the keys of the Italian translation.
+// language holds "en" or "it"; until it is set, English is used.
+var language atomic.Value
+
+func inItalian() bool { return language.Load() == "it" }
+
+func tr(s string, args ...any) string {
+	if t, ok := italian[s]; ok && inItalian() {
+		s = t
+	}
+	if len(args) == 0 {
+		return s
+	}
+	return fmt.Sprintf(s, args...)
+}
+
+func errf(s string, args ...any) error {
+	if t, ok := italian[s]; ok && inItalian() {
+		s = t
+	}
+	return fmt.Errorf(s, args...)
+}
+
+// fromCode reduces a code such as "it_IT.UTF-8" or "en-US,en;q=0.9" to one of the two languages.
+func fromCode(s string) string {
+	if strings.HasPrefix(strings.ToLower(s), "it") {
+		return "it"
+	}
+	return "en"
+}
+
+// chooseLanguage: the user's choice, otherwise the system's.
+func (a Environment) chooseLanguage() {
+	r, _ := a.load()
+	l := os.Getenv("ACCOUNTFENCE_LANG")
+	if l == "" {
+		l = r.Language
+	}
+	if l == "" {
+		l = systemLanguage()
+	}
+	language.Store(fromCode(l))
+}
+
+func languageFromEnv() string {
+	for _, v := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if s := os.Getenv(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+const helpText = `AccountFence %s: several Claude Code accounts on one computer, kept apart.
+
+  accountfence                           open the window
+  accountfence list                      profiles, accounts and folders
+  accountfence add --name N --email E --folder F [--folder F2]
+                   [--color #rrggbb] [--github] [--current]
+  accountfence login PROFILE             sign in to the profile's account
+  accountfence open PROFILE [arguments]  start Claude in the current folder
+  accountfence remove PROFILE            take the profile off the list, without deleting its data
+  accountfence vscode connect|disconnect make the VS Code extension use the profiles too
+  accountfence check                     check that the accounts are kept apart
+
+  --current   use the account already signed in at ~/.claude, with its history
+  --github    separate gh login for this profile
+`
+
+const helpItalian = `AccountFence %s: più account Claude Code sullo stesso computer.
+
+  accountfence                           apre la finestra
+  accountfence elenco                    profili, account e cartelle
+  accountfence aggiungi --nome N --email E --cartella C [--cartella C2]
+                          [--colore #rrggbb] [--github] [--presente]
+  accountfence login PROFILO             collega l'account del profilo
+  accountfence apri PROFILO [argomenti]  avvia Claude nella cartella attuale
+  accountfence togli PROFILO             toglie il profilo dall'elenco, senza cancellare i dati
+  accountfence vscode collega|scollega   fa passare dai profili anche l'estensione di VS Code
+  accountfence verifica                  controlla che gli account siano separati
+
+  --presente  usa l'account già collegato in ~/.claude, con la sua cronologia
+  --github    login di gh separato per questo profilo
+`
+
+// italianCommands maps the Italian spelling of commands and options to the English one. Both
+// always work: the Italian ones were the only ones in the first versions, and settings files
+// written by those versions still call "guardia", "filtro" and "stato".
+var italianCommands = map[string]string{
+	"elenco": "list", "aggiungi": "add", "apri": "open", "togli": "remove", "verifica": "check",
+	"aiuto": "help", "versione": "version", "collega": "connect", "scollega": "disconnect",
+	"finestra": "window", "guardia": "guard", "filtro": "filter", "stato": "status",
+	"--pausa": "--pause", "--indice": "--index", "--senza-browser": "--no-browser",
+}
+
+func canonicalCommand(s string) string {
+	if c, ok := italianCommands[s]; ok {
+		return c
+	}
+	return s
+}
+
+var italian = map[string]string{
+	// launch.go
+	"Claude Code is not installed: see https://code.claude.com/docs/en/setup":                                              "Claude Code non è installato: vedi https://code.claude.com/docs/en/setup",
+	"bubblewrap, which keeps the accounts apart, is missing: sudo apt install bubblewrap (or your distribution's package)": "manca bubblewrap, che tiene separati gli account: sudo apt install bubblewrap (o il pacchetto della tua distribuzione)",
+	"unsupported system":                                 "sistema non supportato",
+	"the macOS sandbox does not start: %s":               "la sandbox di macOS non parte: %s",
+	"bubblewrap is missing: sudo apt install bubblewrap": "manca bubblewrap: sudo apt install bubblewrap",
+	"bubblewrap cannot isolate programs on this system (%s). See the note about the sandbox in the README": "bubblewrap non può isolare i programmi su questo sistema (%s). Vedi il README, alla voce sulla sandbox",
+	"Error:": "Errore:",
+	"Note: %s is not assigned to any profile, so every account can see it.\n": "Nota: %s non è assegnata a nessun profilo, quindi la vedono tutti gli account.\n",
+	"the folder does not exist":               "cartella inesistente",
+	"%s belongs to the profile %s, not to %s": "%s è del profilo %s, non di %s",
+	"Signing in to the profile %s.\nIn the browser, check that the account open on claude.ai is %s: if it is another one, copy the link\nto a private window or to another browser profile.\n\n": "Login del profilo %s.\nNel browser controlla che l'account aperto su claude.ai sia %s: se è un altro, copia il link\nin una finestra anonima o in un altro profilo del browser.\n\n",
+	"\nDone: %s is signed in as %s.\n":                                                           "\nFatto: %s è collegato a %s.\n",
+	"The profile %s is not signed in. Sign in with: accountfence login %s":                       "Il profilo %s non è collegato. Fai il login con: accountfence login %s",
+	"The profile %s is signed in as %s instead of %s. Sign in again with: accountfence login %s": "Il profilo %s è collegato a %s invece che a %s. Rifai il login con: accountfence login %s",
+	// window.go
+	"Access denied. Reopen AccountFence.":   "Accesso negato. Riapri AccountFence.",
+	"invalid choice":                        "scelta non valida",
+	"Open this address in your browser: %s": "Apri questo indirizzo nel browser: %s",
+	// guard.go
+	"this session does not belong to any profile: reopen it from AccountFence":                             "questa sessione non appartiene a nessun profilo: riaprila da AccountFence",
+	"this session can read %s, which belongs to another account. Close it and reopen it from AccountFence": "questa sessione può leggere %s, che è di un altro account. Chiudila e riaprila da AccountFence",
+	"WRONG ACCOUNT: %s (expected %s)": "ACCOUNT SBAGLIATO: %s (atteso %s)",
+	"unreadable request: %w":          "richiesta non leggibile: %w",
+	"%s belongs to another Claude account and is off limits here by the user's choice: do not look for another way in": "%s appartiene a un altro account Claude e da qui non è accessibile, per scelta dell'utente: non cercare altre strade",
+	// main.go
+	"\nPress Enter to close.":                              "\nPremi Invio per chiudere.",
+	"the profile name is missing: accountfence %s PROFILE": "manca il nome del profilo: accountfence %s PROFILO",
+	"not signed in":                                        "da collegare",
+	"signed in":                                            "collegato",
+	"WRONG ACCOUNT: %s":                                    "ACCOUNT SBAGLIATO: %s",
+	"profile name":                                         "nome del profilo",
+	"email of the Claude account":                          "email dell'account Claude",
+	"colour, such as #3b82f6":                              "colore, come #3b82f6",
+	"separate gh login":                                    "login di gh separato",
+	"use the account already in ~/.claude":                 "usa l'account già in ~/.claude",
+	"project folder (repeatable)":                          "cartella di lavoro (ripetibile)",
+	"Created. Next: accountfence login %s\n":               "Creato. Adesso: accountfence login %s\n",
+	"Removed from the list. The files stay, but its folders are no longer hidden from the other profiles.": "Tolto dall'elenco. I file restano, ma le sue cartelle non sono più nascoste agli altri profili.",
+	"invalid index: %s":                                  "indice non valido: %s",
+	"unexpected argument: %s":                            "argomento non previsto: %s",
+	"usage: accountfence vscode connect|disconnect":      "uso: accountfence vscode collega|scollega",
+	"Changed %s":                                         "Modificato %s",
+	"Done. In VS Code run \"Developer: Reload Window\".": "Fatto. In VS Code esegui \"Developer: Reload Window\".",
+	// profiles.go
+	"%s cannot be read: %w":                                                "%s non è leggibile: %w",
+	"there is no profile %q":                                               "profilo %q inesistente",
+	"%q: a full path is needed":                                            "%q: serve un percorso completo",
+	"%s is too broad: choose a folder with projects":                       "%s è troppo ampia: scegli una cartella di progetti",
+	"%s is reserved":                                                       "%s è riservata",
+	"%s overlaps with %s, which belongs to %s":                             "%s si sovrappone a %s, del profilo %s",
+	"a name is needed, 40 characters at most":                              "serve un nome, di 40 caratteri al massimo",
+	"the account's email is not valid":                                     "l'email dell'account non è valida",
+	"there is already a profile %q":                                        "esiste già un profilo %q",
+	"the account already in ~/.claude belongs to the profile %q":           "l'account già presente in ~/.claude è del profilo %q",
+	"at least one project folder is needed":                                "serve almeno una cartella di lavoro",
+	"at least one account is needed":                                       "serve almeno un account",
+	"%s is already the email of %s":                                        "%s è già l'email di %s",
+	"another AccountFence is changing the profiles: try again in a moment": "un altro AccountFence sta modificando i profili: riprova fra poco",
+	// os_*.go
+	"cannot open the terminal: %s":                            "non riesco ad aprire il terminale: %s",
+	"no terminal found. Open yours and type: accountfence %s": "non trovo un terminale. Apri il tuo e scrivi: accountfence %s",
+	// check.go
+	"there are no profiles yet": "non c'è ancora nessun profilo",
+	"account: %s":               "account: %s",
+	"works in %s":               "lavora in %s",
+	"cannot write in %s":        "non riesce a scrivere in %s",
+	"cannot see %s":             "non vede %s",
+	"CAN READ %s":               "PUÒ LEGGERE %s",
+	"problems found: %d":        "%d problemi",
+	"\nAll good.":               "\nTutto a posto.",
+	"\nOn Windows files are kept apart by rules and checks, not by a sandbox: see the README.": "\nSu Windows la separazione dei file si basa su regole e controlli, non su una sandbox: vedi il README.",
+	// vscode.go
+	"%s does not belong to any profile: add it to one in AccountFence":     "%s non appartiene a nessun profilo: aggiungila a un profilo in AccountFence",
+	"--settings is not valid: %w":                                          "--settings non è valido: %w",
+	"%s is missing: reinstall AccountFence":                                "manca %s: reinstalla AccountFence",
+	"VS Code not found: open it at least once (on WSL, with a WSL folder)": "non trovo VS Code: aprilo almeno una volta (in WSL, con una cartella di WSL)",
+	"the settings file is not valid: fix it in VS Code and try again":      "il file delle impostazioni non è valido: correggilo in VS Code e riprova",
+}

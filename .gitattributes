@@ -1,4 +1,4 @@
-# Stessi fine riga ovunque: script e test non funzionano con quelli di Windows.
+# Same line endings everywhere: scripts and tests do not work with Windows ones.
 * text=auto eol=lf
 *.png binary
 *.icns binary

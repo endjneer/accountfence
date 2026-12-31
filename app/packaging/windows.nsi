@@ -9,10 +9,10 @@ InstallDir "$LOCALAPPDATA\Programs\AccountFence"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-; La prima è quella usata quando il sistema ha un'altra lingua.
+; The first one is used when the system has another language.
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Italian"
-!define CHIAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\AccountFence"
+!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AccountFence"
 
 Section
   SetOutPath "$INSTDIR"
@@ -23,16 +23,16 @@ Section
   File "${SRC}\LICENSE.txt"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\AccountFence.lnk" "$INSTDIR\AccountFenceApp.exe"
-  WriteRegStr HKCU "${CHIAVE}" "DisplayName" "AccountFence"
-  WriteRegStr HKCU "${CHIAVE}" "DisplayVersion" "${VERSIONE}"
-  WriteRegStr HKCU "${CHIAVE}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegStr HKCU "${KEY}" "DisplayName" "AccountFence"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
 SectionEnd
 
-; Profili, login e cronologia stanno in %LOCALAPPDATA%\AccountFence e non vengono toccati.
+; Profiles, logins and history live in %LOCALAPPDATA%\AccountFence and are left alone.
 Section Uninstall
   Delete "$INSTDIR\AccountFenceApp.exe"
-  ; VS Code non deve restare agganciato a un programma che non c'è più.
-  ExecWait '"$INSTDIR\accountfence.exe" vscode scollega'
+  ; VS Code must not stay tied to a program that is gone.
+  ExecWait '"$INSTDIR\accountfence.exe" vscode disconnect'
   Delete "$INSTDIR\accountfence.exe"
   Delete "$INSTDIR\accountfence-vscode.exe"
   Delete "$INSTDIR\OFL.txt"
@@ -40,5 +40,5 @@ Section Uninstall
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\AccountFence.lnk"
-  DeleteRegKey HKCU "${CHIAVE}"
+  DeleteRegKey HKCU "${KEY}"
 SectionEnd

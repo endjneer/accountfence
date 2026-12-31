@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-func TestImpostaChiave(t *testing.T) {
-	for _, c := range []struct{ prima, metti, togli string }{
+func TestSetKey(t *testing.T) {
+	for _, c := range []struct{ before, put, remove string }{
 		{"", "{\n    \"k\": \"v\"\n}\n", ""},
 		{"{}", "{\n    \"k\": \"v\"\n}", "{}"},
 		{"{\n  \"a\": 1\n}", "{\n    \"k\": \"v\",\n  \"a\": 1\n}", "{\n  \"a\": 1\n}"},
@@ -19,32 +19,32 @@ func TestImpostaChiave(t *testing.T) {
 		{"{\"a\": true, \"k\": \"vecchio\" }", "{\"a\": true, \"k\": \"v\" }", "{\"a\": true  }"},
 		{"{\"k\": null, \"z\": 2}", "{\"k\": \"v\", \"z\": 2}", "{\"z\": 2}"},
 	} {
-		if x, err := impostaChiave(c.prima, "k", "v"); err != nil || x != c.metti {
-			t.Errorf("metti %q:\n%q\n%q %v", c.prima, x, c.metti, err)
-		} else if y, _ := impostaChiave(x, "k", "v"); y != x {
-			t.Errorf("non ripetibile: %q", y)
+		if x, err := setKey(c.before, "k", "v"); err != nil || x != c.put {
+			t.Errorf("put %q:\n%q\n%q %v", c.before, x, c.put, err)
+		} else if y, _ := setKey(x, "k", "v"); y != x {
+			t.Errorf("not repeatable: %q", y)
 		}
-		if x, err := impostaChiave(c.prima, "k", ""); err != nil || x != c.togli {
-			t.Errorf("togli %q:\n%q\n%q %v", c.prima, x, c.togli, err)
+		if x, err := setKey(c.before, "k", ""); err != nil || x != c.remove {
+			t.Errorf("remove %q:\n%q\n%q %v", c.before, x, c.remove, err)
 		}
 	}
-	// Dopo un commento non chiuso l'oggetto aggiunto finirebbe commentato.
+	// After an unclosed comment the added object would end up commented out.
 	for _, s := range []string{"[1]", "{", "{\"a\" 1}", "{\"a\": \"b}", "{\"a\": 1 \"b\": 2}", "{\"a\":}", "/* aperto", "// senza a capo"} {
-		if x, err := impostaChiave(s, "k", "v"); err == nil {
-			t.Errorf("accettato %q -> %q", s, x)
+		if x, err := setKey(s, "k", "v"); err == nil {
+			t.Errorf("accepted %q -> %q", s, x)
 		}
 	}
 }
 
-func TestSettingsUniti(t *testing.T) {
-	a := finto(t)
-	p := crea(t, a, "uno", "~/x")
-	r, _ := a.carica()
-	resto, v := estraiSettings([]string{"--model", "m", "--settings", `{"model":"z","hooks":{"UserPromptSubmit":[{"hooks":[]}]}}`, "--", "--settings"})
-	if strings.Join(resto, " ") != "--model m -- --settings" {
-		t.Error(resto)
+func TestSettingsMerged(t *testing.T) {
+	a := fakeEnv(t)
+	p := create(t, a, "uno", "~/x")
+	r, _ := a.load()
+	rest, v := extractSettings([]string{"--model", "m", "--settings", `{"model":"z","hooks":{"UserPromptSubmit":[{"hooks":[]}]}}`, "--", "--settings"})
+	if strings.Join(rest, " ") != "--model m -- --settings" {
+		t.Error(rest)
 	}
-	f, err := a.impostazioni(r, p, v)
+	f, err := a.settings(r, p, v)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,70 +57,70 @@ func TestSettingsUniti(t *testing.T) {
 	if s.Model != "z" || len(s.Hooks["UserPromptSubmit"]) != 2 || len(s.Hooks["SessionStart"]) != 1 {
 		t.Error(string(b))
 	}
-	if _, err := a.impostazioni(r, p, "{rotto"); err == nil {
-		t.Error("impostazioni rotte accettate")
+	if _, err := a.settings(r, p, "{rotto"); err == nil {
+		t.Error("broken settings accepted")
 	}
-	// I file di un singolo avvio non restano per sempre; registro e file fissi non si toccano.
-	vecchio, fisso := filepath.Join(a.Conf, "claude-uno-0123456789ab.json"), filepath.Join(a.Conf, "claude-uno.json")
-	scrivi(t, vecchio, "{}")
-	scrivi(t, fisso, "{}")
-	un := time.Now().Add(-40 * 24 * time.Hour)
-	for _, x := range []string{vecchio, fisso, a.registro()} {
-		if err := os.Chtimes(x, un, un); err != nil {
+	// The files of a single launch do not stay forever; the registry and the fixed files are left alone.
+	stale, fixed := filepath.Join(a.Conf, "claude-uno-0123456789ab.json"), filepath.Join(a.Conf, "claude-uno.json")
+	write(t, stale, "{}")
+	write(t, fixed, "{}")
+	old := time.Now().Add(-40 * 24 * time.Hour)
+	for _, x := range []string{stale, fixed, a.registryPath()} {
+		if err := os.Chtimes(x, old, old); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := a.impostazioni(r, p, v); err != nil {
+	if _, err := a.settings(r, p, v); err != nil {
 		t.Fatal(err)
 	}
-	if esiste(vecchio) || !esiste(fisso) || !esiste(a.registro()) || !esiste(f) {
-		t.Error("pulizia sbagliata")
+	if exists(stale) || !exists(fixed) || !exists(a.registryPath()) || !exists(f) {
+		t.Error("wrong cleanup")
 	}
 }
 
-func TestVSCodeSenzaProfilo(t *testing.T) {
-	a := finto(t)
-	crea(t, a, "uno", "~/x")
-	altra := filepath.Join(a.Home, "altra")
-	os.Mkdir(altra, 0o755)
-	qui, _ := os.Getwd()
-	defer os.Chdir(qui)
-	os.Chdir(altra)
-	if _, err := a.daVSCode([]string{"/bin/true"}); err == nil {
-		t.Error("cartella senza profilo accettata")
+func TestVSCodeWithoutProfile(t *testing.T) {
+	a := fakeEnv(t)
+	create(t, a, "uno", "~/x")
+	other := filepath.Join(a.Home, "altra")
+	os.Mkdir(other, 0o755)
+	here, _ := os.Getwd()
+	defer os.Chdir(here)
+	os.Chdir(other)
+	if _, err := a.fromVSCode([]string{"/bin/true"}); err == nil {
+		t.Error("folder without a profile accepted")
 	}
 }
 
-func TestCronologiaCollegata(t *testing.T) {
+func TestHistoryLinked(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip()
 	}
-	a := finto(t)
-	p := crea(t, a, "uno", "~/x")
-	dir := p.Cartelle[0]
+	a := fakeEnv(t)
+	p := create(t, a, "uno", "~/x")
+	dir := p.Folders[0]
 	link := filepath.Join(a.Home, ".claude", "projects", reSlug.ReplaceAllString(dir, "-"))
-	a.collegaCronologia(p, dir)
-	scrivi(t, filepath.Join(a.configDir(p), "projects", filepath.Base(link), "s.jsonl"), "S")
-	if !esiste(filepath.Join(link, "s.jsonl")) {
-		t.Error("cronologia non visibile")
+	a.linkHistory(p, dir)
+	write(t, filepath.Join(a.configDir(p), "projects", filepath.Base(link), "s.jsonl"), "S")
+	if !exists(filepath.Join(link, "s.jsonl")) {
+		t.Error("history not visible")
 	}
-	a.togli(p.ID)
-	q := crea(t, a, "due", "~/x")
-	a.collegaCronologia(q, dir)
-	if v, _ := os.Readlink(link); !dentro(v, a.configDir(q)) {
-		t.Error("collegamento al profilo vecchio: " + v)
+	a.remove(p.ID)
+	q := create(t, a, "due", "~/x")
+	a.linkHistory(q, dir)
+	if v, _ := os.Readlink(link); !inside(v, a.configDir(q)) {
+		t.Error("link to the old profile: " + v)
 	}
-	altra := filepath.Join(filepath.Dir(link), reSlug.ReplaceAllString(dir+"/y", "-"))
-	os.MkdirAll(altra, 0o755)
-	a.collegaCronologia(q, dir+"/y")
-	if _, err := os.Readlink(altra); err == nil {
-		t.Error("ha sostituito una cronologia esistente")
+	other := filepath.Join(filepath.Dir(link), reSlug.ReplaceAllString(dir+"/y", "-"))
+	os.MkdirAll(other, 0o755)
+	a.linkHistory(q, dir+"/y")
+	if _, err := os.Readlink(other); err == nil {
+		t.Error("replaced an existing history")
 	}
 }
 
-func TestServizio(t *testing.T) {
-	if !diServizio([]string{"--setting-sources", "user", "workspace-trust"}) || !diServizio([]string{"auth", "status"}) ||
-		diServizio([]string{"--model", "workspace-trust"}) || diServizio(nil) {
+func TestService(t *testing.T) {
+	if !isService([]string{"--setting-sources", "user", "workspace-trust"}) || !isService([]string{"auth", "status"}) ||
+		isService([]string{"--model", "workspace-trust"}) || isService(nil) {
 		t.Error()
 	}
 }

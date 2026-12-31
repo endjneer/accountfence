@@ -1,5 +1,5 @@
-# Ubuntu 23.10 e successivi impediscono ai programmi senza profilo di creare sandbox (user namespace).
-# Questo profilo lo permette solo a accountfence e a ciò che avvia, senza altre restrizioni.
+# Ubuntu 23.10 and later stop programs without a profile from creating sandboxes (user namespaces).
+# This profile allows it only for accountfence and what it starts, with no other restriction.
 abi <abi/4.0>,
 include <tunables/global>
 

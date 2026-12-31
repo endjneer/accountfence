@@ -137,8 +137,8 @@ Uninstalling does not delete it. Nothing is sent anywhere: the window is a page 
 `app/build.sh VERSION` runs the tests and writes the packages to `app/dist/` (needs `go`, `dpkg-deb`,
 `makensis`). The checks in `.github/workflows/app.yml` run on real macOS, Windows and Ubuntu machines with
 Claude Code installed, but without signing in. To publish a release, run the **Release** workflow from the
-Actions page: it builds the packages and attaches them. The code layout and a glossary of its Italian names
-are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Actions page: it builds the packages and attaches them. The code layout is described in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

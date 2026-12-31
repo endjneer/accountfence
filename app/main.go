@@ -1,4 +1,4 @@
-// AccountFence: più account Claude Code sullo stesso computer, indipendenti fra loro.
+// AccountFence: several Claude Code accounts on the same computer, independent of each other.
 package main
 
 import (
@@ -10,194 +10,178 @@ import (
 	"strings"
 )
 
-var versione = "sviluppo"
+var version = "dev"
 
-const aiuto = `AccountFence %s: più account Claude Code sullo stesso computer.
+type list []string
 
-  accountfence                           apre la finestra
-  accountfence elenco                    profili, account e cartelle
-  accountfence aggiungi --nome N --email E --cartella C [--cartella C2]
-                          [--colore #rrggbb] [--github] [--presente]
-  accountfence login PROFILO             collega l'account del profilo
-  accountfence apri PROFILO [argomenti]  avvia Claude nella cartella attuale
-  accountfence togli PROFILO             toglie il profilo dall'elenco, senza cancellare i dati
-  accountfence vscode collega|scollega   fa passare dai profili anche l'estensione di VS Code
-  accountfence verifica                  controlla che gli account siano separati
-
-  --presente  usa l'account già collegato in ~/.claude, con la sua cronologia
-  --github    login di gh separato per questo profilo
-`
-
-type elenco []string
-
-func (e *elenco) String() string     { return strings.Join(*e, ",") }
-func (e *elenco) Set(s string) error { *e = append(*e, s); return nil }
+func (e *list) String() string     { return strings.Join(*e, ",") }
+func (e *list) Set(s string) error { *e = append(*e, s); return nil }
 
 func main() {
 	args := os.Args[1:]
-	if avviatoDaVSCode(os.Args[0]) {
-		a, err := nuovoAmbiente()
+	if startedByVSCode(os.Args[0]) {
+		a, err := newEnvironment()
 		n := 1
 		if err == nil {
-			a.scegliLingua()
-			n, err = a.daVSCode(args)
+			a.chooseLanguage()
+			n, err = a.fromVSCode(args)
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "AccountFence:", err)
 		}
 		os.Exit(n)
 	}
-	pausa := len(args) > 1 && args[0] == "--pausa"
-	if pausa {
+	pause := len(args) > 1 && canonicalCommand(args[0]) == "--pause"
+	if pause {
 		args = args[1:]
 	}
-	n, err := principale(args)
+	n, err := mainCommand(args)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "⛔", err)
 	}
-	// Una finestra aperta dall'app si chiuderebbe prima di poter leggere il messaggio.
-	if pausa && (err != nil || n != 0 || args[0] == "login") {
-		fmt.Print(tr("\nPremi Invio per chiudere."))
+	// A window opened by the app would close before the message can be read.
+	if pause && (err != nil || n != 0 || args[0] == "login") {
+		fmt.Print(tr("\nPress Enter to close."))
 		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 	}
 	os.Exit(n)
 }
 
-func principale(args []string) (int, error) {
-	a, err := nuovoAmbiente()
+func mainCommand(args []string) (int, error) {
+	a, err := newEnvironment()
 	if err != nil {
 		return 1, err
 	}
-	a.scegliLingua()
-	cmd, scritto := "", ""
+	a.chooseLanguage()
+	cmd, typed := "", ""
 	if len(args) > 0 {
-		scritto, args = args[0], args[1:]
-		cmd = comandoItaliano(scritto)
+		typed, args = args[0], args[1:]
+		cmd = canonicalCommand(typed)
 	}
-	serve := func() (string, error) {
+	need := func() (string, error) {
 		if len(args) == 0 {
-			return "", errf("manca il nome del profilo: accountfence %s PROFILO", scritto)
+			return "", errf("the profile name is missing: accountfence %s PROFILE", typed)
 		}
 		return args[0], nil
 	}
 	switch cmd {
-	case "", "finestra":
-		if err := finestra(a, len(args) == 0 || args[0] != "--senza-browser"); err != nil {
+	case "", "window":
+		if err := window(a, len(args) == 0 || canonicalCommand(args[0]) != "--no-browser"); err != nil {
 			return 1, err
 		}
-	case "elenco":
-		r, err := a.carica()
+	case "list":
+		r, err := a.load()
 		if err != nil {
 			return 1, err
 		}
-		for _, p := range r.Profili {
-			stato := tr("da collegare")
-			if e := a.emailCollegata(p); strings.EqualFold(e, p.Email) {
-				stato = tr("collegato")
+		for _, p := range r.Profiles {
+			status := tr("not signed in")
+			if e := a.signedInEmail(p); strings.EqualFold(e, p.Email) {
+				status = tr("signed in")
 			} else if e != "" {
-				stato = tr("ACCOUNT SBAGLIATO: %s", e)
+				status = tr("WRONG ACCOUNT: %s", e)
 			}
-			fmt.Printf("%s (%s)  %s  [%s]\n", p.Nome, p.ID, p.Email, stato)
-			for _, c := range p.Cartelle {
+			fmt.Printf("%s (%s)  %s  [%s]\n", p.Name, p.ID, p.Email, status)
+			for _, c := range p.Folders {
 				fmt.Println("    " + c)
 			}
 		}
-	case "aggiungi":
-		var p Profilo
-		var c elenco
-		f := flag.NewFlagSet("aggiungi", flag.ContinueOnError)
+	case "add":
+		var p Profile
+		var c list
+		f := flag.NewFlagSet("add", flag.ContinueOnError)
 		for _, n := range []string{"nome", "name"} {
-			f.StringVar(&p.Nome, n, "", tr("nome del profilo"))
+			f.StringVar(&p.Name, n, "", tr("profile name"))
 		}
-		f.StringVar(&p.Email, "email", "", tr("email dell'account Claude"))
+		f.StringVar(&p.Email, "email", "", tr("email of the Claude account"))
 		for _, n := range []string{"colore", "color"} {
-			f.StringVar(&p.Colore, n, "", tr("colore, come #3b82f6"))
+			f.StringVar(&p.Color, n, "", tr("colour, such as #3b82f6"))
 		}
-		f.BoolVar(&p.GitHub, "github", false, tr("login di gh separato"))
+		f.BoolVar(&p.GitHub, "github", false, tr("separate gh login"))
 		for _, n := range []string{"presente", "current"} {
-			f.BoolVar(&p.Predefinito, n, false, tr("usa l'account già in ~/.claude"))
+			f.BoolVar(&p.Default, n, false, tr("use the account already in ~/.claude"))
 		}
 		for _, n := range []string{"cartella", "folder"} {
-			f.Var(&c, n, tr("cartella di lavoro (ripetibile)"))
+			f.Var(&c, n, tr("project folder (repeatable)"))
 		}
 		if err := f.Parse(args); err != nil {
 			return 2, nil
 		}
-		// Le opzioni dopo una parola senza trattini verrebbero ignorate in silenzio.
+		// Options after a word without dashes would be silently ignored.
 		if f.NArg() > 0 {
-			return 2, errf("argomento non previsto: %s", f.Arg(0))
+			return 2, errf("unexpected argument: %s", f.Arg(0))
 		}
-		p.Cartelle = c
-		p, err := a.imposta(p)
+		p.Folders = c
+		p, err := a.setProfile(p)
 		if err != nil {
 			return 1, err
 		}
-		fmt.Print(tr("Creato. Adesso: accountfence login %s\n", p.ID))
-	case "togli":
-		id, err := serve()
+		fmt.Print(tr("Created. Next: accountfence login %s\n", p.ID))
+	case "remove":
+		id, err := need()
 		if err != nil {
 			return 1, err
 		}
-		if err := a.togli(id); err != nil {
+		if err := a.remove(id); err != nil {
 			return 1, err
 		}
-		fmt.Println(tr("Tolto dall'elenco. I file restano, ma le sue cartelle non sono più nascoste agli altri profili."))
+		fmt.Println(tr("Removed from the list. The files stay, but its folders are no longer hidden from the other profiles."))
 	case "login":
-		id, err := serve()
+		id, err := need()
 		if err != nil {
 			return 1, err
 		}
 		return a.login(id)
-	case "apri":
-		indice := -1
-		if len(args) > 1 && args[0] == "--indice" {
-			if _, err := fmt.Sscan(args[1], &indice); err != nil || indice < 0 {
-				return 1, errf("indice non valido: %s", args[1])
+	case "open":
+		index := -1
+		if len(args) > 1 && canonicalCommand(args[0]) == "--index" {
+			if _, err := fmt.Sscan(args[1], &index); err != nil || index < 0 {
+				return 1, errf("invalid index: %s", args[1])
 			}
 			args = args[2:]
 		}
-		id, err := serve()
+		id, err := need()
 		if err != nil {
 			return 1, err
 		}
-		return a.avvia(id, indice, args[1:])
-	case "guardia", "filtro":
-		if cmd == "guardia" {
-			err = a.guardia(runtime.GOOS != "windows")
+		return a.start(id, index, args[1:])
+	case "guard", "filter":
+		if cmd == "guard" {
+			err = a.guard(runtime.GOOS != "windows")
 		} else {
-			err = a.filtro(os.Stdin)
+			err = a.filter(os.Stdin)
 		}
 		if err != nil {
-			return 2, err // negli hook di Claude Code l'uscita 2 blocca
+			return 2, err // in Claude Code hooks, exit code 2 blocks
 		}
-	case "stato":
-		fmt.Println(a.stato())
+	case "status":
+		fmt.Println(a.status())
 	case "vscode":
 		if len(args) == 1 {
-			args[0] = comandoItaliano(args[0])
+			args[0] = canonicalCommand(args[0])
 		}
-		if len(args) != 1 || args[0] != "collega" && args[0] != "scollega" {
-			return 2, errf("uso: accountfence vscode collega|scollega")
+		if len(args) != 1 || args[0] != "connect" && args[0] != "disconnect" {
+			return 2, errf("usage: accountfence vscode connect|disconnect")
 		}
-		file, err := a.vscode(args[0] == "collega")
+		file, err := a.vscode(args[0] == "connect")
 		for _, f := range file {
-			fmt.Println(tr("Modificato %s", f))
+			fmt.Println(tr("Changed %s", f))
 		}
 		if err != nil {
 			return 1, err
 		}
-		fmt.Println(tr("Fatto. In VS Code esegui \"Developer: Reload Window\"."))
-	case "verifica":
-		return a.verifica()
-	case "versione", "--version":
-		fmt.Println(versione)
+		fmt.Println(tr("Done. In VS Code run \"Developer: Reload Window\"."))
+	case "check":
+		return a.check()
+	case "version", "--version":
+		fmt.Println(version)
 	default:
-		testo := aiuto
-		if inInglese() {
-			testo = aiutoInglese
+		text := helpText
+		if inItalian() {
+			text = helpItalian
 		}
-		fmt.Printf(testo, versione)
-		if cmd != "aiuto" && cmd != "--help" && cmd != "-h" {
+		fmt.Printf(text, version)
+		if cmd != "help" && cmd != "--help" && cmd != "-h" {
 			return 2, nil
 		}
 	}

@@ -7,9 +7,9 @@ import (
 	"syscall"
 )
 
-// bloccaFile prova a prendere il blocco esclusivo, senza aspettare. Dove i blocchi non esistono
-// (certi dischi di rete) si procede senza, come prima che ci fossero.
-func bloccaFile(f *os.File) bool {
+// lockFile tries to take the exclusive lock, without waiting. Where locks do not exist (some
+// network drives) we go on without one, as before locks were used.
+func lockFile(f *os.File) bool {
 	err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	return err == nil || err != syscall.EWOULDBLOCK && err != syscall.EINTR
 }

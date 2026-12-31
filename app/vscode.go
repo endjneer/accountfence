@@ -11,19 +11,19 @@ import (
 	"strings"
 )
 
-const chiaveVSCode = "claudeCode.claudeProcessWrapper"
+const vscodeKey = "claudeCode.claudeProcessWrapper"
 
-// L'impostazione di VS Code accetta solo un percorso, senza argomenti: a questo nome il programma
-// si comporta da intermediario per l'estensione.
-const nomeVSCode = "accountfence-vscode"
+// The VS Code setting accepts only a path, without arguments: under this name the program acts as
+// the wrapper for the extension.
+const vscodeName = "accountfence-vscode"
 
-func avviatoDaVSCode(arg0 string) bool {
-	return strings.TrimSuffix(strings.ToLower(filepath.Base(arg0)), ".exe") == nomeVSCode
+func startedByVSCode(arg0 string) bool {
+	return strings.TrimSuffix(strings.ToLower(filepath.Base(arg0)), ".exe") == vscodeName
 }
 
-// daVSCode avvia Claude per l'estensione, con il profilo a cui appartiene la cartella aperta.
-func (a Ambiente) daVSCode(args []string) (int, error) {
-	r, err := a.carica()
+// fromVSCode starts Claude for the extension, with the profile the open folder belongs to.
+func (a Environment) fromVSCode(args []string) (int, error) {
+	r, err := a.load()
 	if err != nil {
 		return 1, err
 	}
@@ -34,79 +34,80 @@ func (a Ambiente) daVSCode(args []string) (int, error) {
 	if v, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = v
 	}
-	p := r.proprietario(dir)
+	p := r.owner(dir)
 	if p == nil {
-		return 1, errf("%s non appartiene a nessun profilo: aggiungila a un profilo in AccountFence", dir)
+		return 1, errf("%s does not belong to any profile: add it to one in AccountFence", dir)
 	}
-	// Il primo argomento è il Claude incluso nell'estensione, quando c'è.
+	// The first argument is the Claude bundled with the extension, when there is one.
 	var argv []string
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") && filepath.IsAbs(args[0]) {
 		argv, args = args[:1:1], args[1:]
 	} else {
-		bin, err := trovaClaude(a.Home)
+		bin, err := findClaude(a.Home)
 		if err != nil {
 			return 1, err
 		}
 		argv = []string{bin}
 	}
-	a.collegaCronologia(*p, dir)
-	return a.sessione(r, *p, argv, args)
+	a.linkHistory(*p, dir)
+	return a.session(r, *p, argv, args)
 }
 
 var reSlug = regexp.MustCompile(`[^a-zA-Z0-9]`)
 
-// collegaCronologia fa trovare all'estensione le conversazioni del profilo. L'elenco lo legge da
-// sola in ~/.claude/projects/CARTELLA, qualunque sia il profilo: lì va un collegamento a quelle
-// vere. Se c'è già una cartella, è la cronologia di un altro account e non si tocca.
-func (a Ambiente) collegaCronologia(p Profilo, dir string) {
-	nome := reSlug.ReplaceAllString(dir, "-")
-	if len(nome) > 143 { // oltre, Claude Code accorcia il nome a modo suo
+// linkHistory lets the extension find the profile's conversations. The extension reads the list by
+// itself in ~/.claude/projects/FOLDER, whatever the profile: a link to the real ones goes there.
+// If there is already a folder, it is the history of another account and is left alone.
+func (a Environment) linkHistory(p Profile, dir string) {
+	name := reSlug.ReplaceAllString(dir, "-")
+	if len(name) > 143 { // beyond this, Claude Code shortens the name in its own way
 		return
 	}
-	link := filepath.Join(a.Home, ".claude", "projects", nome)
-	vera := filepath.Join(a.configDir(p), "projects", nome)
+	link := filepath.Join(a.Home, ".claude", "projects", name)
+	actual := filepath.Join(a.configDir(p), "projects", name)
 	if t, err := os.Readlink(link); err == nil {
-		if t == vera || !dentro(t, a.Dati) {
+		if t == actual || !inside(t, a.Data) {
 			return
 		}
-		_ = os.Remove(link) // la cartella è passata a un altro profilo
+		_ = os.Remove(link) // the folder has moved to another profile
 	} else if _, err := os.Lstat(link); err == nil {
 		return
 	}
-	if p.Predefinito {
+	if p.Default {
 		return
 	}
-	// Un errore qui toglie solo l'elenco delle conversazioni passate: Claude parte lo stesso.
-	if os.MkdirAll(vera, 0o700) == nil && os.MkdirAll(filepath.Dir(link), 0o700) == nil {
-		_ = collegaCartella(vera, link)
+	// An error here only loses the list of past conversations: Claude starts anyway.
+	if os.MkdirAll(actual, 0o700) == nil && os.MkdirAll(filepath.Dir(link), 0o700) == nil {
+		_ = linkFolder(actual, link)
 	}
 }
 
-// estraiSettings toglie --settings dagli argomenti: va unito al nostro, perché ne vale uno solo.
-func estraiSettings(args []string) (resto []string, valore string) {
+// extractSettings takes --settings out of the arguments: it must be merged with ours, because
+// only one counts.
+func extractSettings(args []string) (rest []string, value string) {
 	for i := 0; i < len(args); i++ {
 		switch {
 		case args[i] == "--":
-			return append(resto, args[i:]...), valore
+			return append(rest, args[i:]...), value
 		case args[i] == "--settings" && i+1 < len(args):
 			i++
-			valore = args[i]
+			value = args[i]
 		case strings.HasPrefix(args[i], "--settings="):
-			valore = strings.TrimPrefix(args[i], "--settings=")
+			value = strings.TrimPrefix(args[i], "--settings=")
 		default:
-			resto = append(resto, args[i])
+			rest = append(rest, args[i])
 		}
 	}
-	return resto, valore
+	return rest, value
 }
 
-// unisci aggiunge a base le nostre impostazioni: gli elenchi si sommano, il resto lo decidiamo noi.
-func unisci(base, nostre map[string]any) {
-	for k, v := range nostre {
+// merge adds our settings to base: lists are appended, the rest is decided by us.
+func merge(base, ours map[string]any) {
+	for k, v := range ours {
 		switch n := v.(type) {
 		case map[string]any:
 			if b, ok := base[k].(map[string]any); ok {
-				unisci(b, n)
+				merge(b, n)
 				continue
 			}
 		case []any:
@@ -119,32 +120,32 @@ func unisci(base, nostre map[string]any) {
 	}
 }
 
-func leggiSettings(valore string) (map[string]any, error) {
+func readSettings(value string) (map[string]any, error) {
 	m := map[string]any{}
-	if valore == "" {
+	if value == "" {
 		return m, nil
 	}
-	b := []byte(valore)
-	if !strings.HasPrefix(strings.TrimSpace(valore), "{") {
+	b := []byte(value)
+	if !strings.HasPrefix(strings.TrimSpace(value), "{") {
 		var err error
-		if b, err = os.ReadFile(valore); err != nil {
+		if b, err = os.ReadFile(value); err != nil {
 			return nil, err
 		}
 	}
 	if err := json.Unmarshal(b, &m); err != nil {
-		return nil, errf("--settings non è valido: %w", err)
+		return nil, errf("--settings is not valid: %w", err)
 	}
 	return m, nil
 }
 
-// fileVSCode elenca i settings.json degli editor presenti. In WSL contano quelli del server remoto,
-// perché l'estensione gira lì.
-func (a Ambiente) fileVSCode() []string {
-	var basi []string
+// vscodeFiles lists the settings.json files of the editors present. In WSL the ones that count are
+// those of the remote server, because the extension runs there.
+func (a Environment) vscodeFiles() []string {
+	var bases []string
 	switch runtime.GOOS {
 	case "windows":
 		for _, n := range []string{"Code", "Code - Insiders", "VSCodium", "Cursor"} {
-			basi = append(basi, filepath.Join(os.Getenv("APPDATA"), n, "User"))
+			bases = append(bases, filepath.Join(os.Getenv("APPDATA"), n, "User"))
 		}
 	default:
 		conf := ".config"
@@ -152,183 +153,183 @@ func (a Ambiente) fileVSCode() []string {
 			conf = "Library/Application Support"
 		}
 		for _, n := range []string{"Code", "Code - Insiders", "VSCodium", "Cursor"} {
-			basi = append(basi, filepath.Join(a.Home, conf, n, "User"))
+			bases = append(bases, filepath.Join(a.Home, conf, n, "User"))
 		}
 		for _, n := range []string{".vscode-server", ".vscode-server-insiders", ".cursor-server"} {
-			if esiste(filepath.Join(a.Home, n)) {
-				basi = append(basi, filepath.Join(a.Home, n, "data", "Machine"))
+			if exists(filepath.Join(a.Home, n)) {
+				bases = append(bases, filepath.Join(a.Home, n, "data", "Machine"))
 			}
 		}
 	}
 	var f []string
-	for _, b := range basi {
-		if esiste(b) || filepath.Base(b) == "Machine" {
+	for _, b := range bases {
+		if exists(b) || filepath.Base(b) == "Machine" {
 			f = append(f, filepath.Join(b, "settings.json"))
 		}
 	}
 	return f
 }
 
-func intermediario() (string, error) {
-	exe, err := eseguibile()
+func wrapper() (string, error) {
+	exe, err := executable()
 	if err != nil {
 		return "", err
 	}
-	n := filepath.Join(filepath.Dir(exe), nomeVSCode)
+	n := filepath.Join(filepath.Dir(exe), vscodeName)
 	if runtime.GOOS == "windows" {
 		n += ".exe"
 	}
-	if !esiste(n) {
-		return "", errf("manca %s: reinstalla AccountFence", n)
+	if !exists(n) {
+		return "", errf("%s is missing: reinstall AccountFence", n)
 	}
 	return n, nil
 }
 
-// vscode collega o scollega gli editor e restituisce i file cambiati.
-func (a Ambiente) vscode(collega bool) ([]string, error) {
-	valore := ""
-	if collega {
-		n, err := intermediario()
+// vscode connects or disconnects the editors and returns the changed files.
+func (a Environment) vscode(connect bool) ([]string, error) {
+	value := ""
+	if connect {
+		n, err := wrapper()
 		if err != nil {
 			return nil, err
 		}
-		valore = n
+		value = n
 	}
-	file := a.fileVSCode()
+	file := a.vscodeFiles()
 	if len(file) == 0 {
-		return nil, errf("non trovo VS Code: aprilo almeno una volta (in WSL, con una cartella di WSL)")
+		return nil, errf("VS Code not found: open it at least once (on WSL, with a WSL folder)")
 	}
-	var fatti []string
+	var handled []string
 	for _, f := range file {
-		// Un settings.json può essere un link (dotfiles): si modifica il file vero.
+		// A settings.json can be a link (dotfiles): the real file is changed.
 		if v, err := filepath.EvalSymlinks(f); err == nil {
 			f = v
 		}
 		b, err := os.ReadFile(f)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fatti, err
+			return handled, err
 		}
-		nuovo, err := impostaChiave(string(b), chiaveVSCode, valore)
+		updated, err := setKey(string(b), vscodeKey, value)
 		if err != nil {
-			return fatti, fmt.Errorf("%s: %w", f, err)
+			return handled, fmt.Errorf("%s: %w", f, err)
 		}
-		if nuovo == string(b) {
+		if updated == string(b) {
 			continue
 		}
 		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
-			return fatti, err
+			return handled, err
 		}
-		if bak := f + ".bak-accountfence"; len(b) > 0 && !esiste(bak) {
+		if bak := f + ".bak-accountfence"; len(b) > 0 && !exists(bak) {
 			if err := os.WriteFile(bak, b, 0o600); err != nil {
-				return fatti, err
+				return handled, err
 			}
 		}
-		// Se la sostituzione non riesce (su Windows, file aperto da un altro programma) si riscrive
-		// il file sul posto: la copia di riserva c'è già.
-		if scriviFile(f, []byte(nuovo), 0o644) != nil {
-			if err := os.WriteFile(f, []byte(nuovo), 0o644); err != nil {
-				return fatti, err
+		// If the replacement fails (on Windows, file open in another program) the file is rewritten
+		// in place: the backup copy is already there.
+		if writeAtomic(f, []byte(updated), 0o644) != nil {
+			if err := os.WriteFile(f, []byte(updated), 0o644); err != nil {
+				return handled, err
 			}
 		}
-		fatti = append(fatti, f)
+		handled = append(handled, f)
 	}
-	return fatti, nil
+	return handled, nil
 }
 
-// statoVSCode: "" se non c'è nessun editor, "si" se tutti passano dall'app, altrimenti "no".
-func (a Ambiente) statoVSCode() string {
-	file := a.fileVSCode()
+// vscodeStatus: "" if there is no editor, "yes" if all go through the app, otherwise "no".
+func (a Environment) vscodeStatus() string {
+	file := a.vscodeFiles()
 	if len(file) == 0 {
 		return ""
 	}
-	n, err := intermediario()
+	n, err := wrapper()
 	if err != nil {
 		return "no"
 	}
 	for _, f := range file {
 		b, _ := os.ReadFile(f)
-		if x, err := impostaChiave(string(b), chiaveVSCode, n); err != nil || x != string(b) {
+		if x, err := setKey(string(b), vscodeKey, n); err != nil || x != string(b) {
 			return "no"
 		}
 	}
-	return "si"
+	return "yes"
 }
 
-// impostaChiave cambia una sola chiave di un settings.json, lasciando commenti e formattazione come
-// sono. Valore vuoto = toglie la chiave.
-func impostaChiave(t, chiave, valore string) (string, error) {
-	vj, _ := json.Marshal(valore)
-	riga := fmt.Sprintf("%q: %s", chiave, vj)
-	rotto := errf("il file delle impostazioni non è valido: correggilo in VS Code e riprova")
+// setKey changes a single key of a settings.json, leaving comments and formatting as they are.
+// Empty value = removes the key.
+func setKey(t, key, value string) (string, error) {
+	vj, _ := json.Marshal(value)
+	line := fmt.Sprintf("%q: %s", key, vj)
+	broken := errf("the settings file is not valid: fix it in VS Code and try again")
 	bom := len(t) - len(strings.TrimPrefix(t, "\ufeff"))
-	i := saltaVuoti(t, bom)
+	i := skipBlanks(t, bom)
 	if i == len(t) {
-		if valore == "" {
+		if value == "" {
 			return t, nil
 		}
-		// Dopo un commento lasciato aperto l'oggetto aggiunto finirebbe dentro il commento.
-		if saltaVuoti(t+"{", bom) != len(t) {
-			return t, rotto
+		// After a comment left open the added object would end up inside the comment.
+		if skipBlanks(t+"{", bom) != len(t) {
+			return t, broken
 		}
-		return t + "{\n    " + riga + "\n}\n", nil
+		return t + "{\n    " + line + "\n}\n", nil
 	}
 	if t[i] != '{' {
-		return t, rotto
+		return t, broken
 	}
-	inizio := i + 1
-	virgola := -1 // virgola prima della voce corrente
-	for i = saltaVuoti(t, inizio); i < len(t) && t[i] != '}'; i = saltaVuoti(t, i) {
+	start := i + 1
+	comma := -1 // comma before the current entry
+	for i = skipBlanks(t, start); i < len(t) && t[i] != '}'; i = skipBlanks(t, i) {
 		k := i
-		f := fineValore(t, i)
+		f := valueEnd(t, i)
 		if t[i] != '"' || f < 0 {
-			return t, rotto
+			return t, broken
 		}
-		var nome string
-		if json.Unmarshal([]byte(t[i:f]), &nome) != nil {
-			return t, rotto
+		var name string
+		if json.Unmarshal([]byte(t[i:f]), &name) != nil {
+			return t, broken
 		}
-		if i = saltaVuoti(t, f); i >= len(t) || t[i] != ':' {
-			return t, rotto
+		if i = skipBlanks(t, f); i >= len(t) || t[i] != ':' {
+			return t, broken
 		}
-		v := saltaVuoti(t, i+1)
-		if f = fineValore(t, v); f < 0 {
-			return t, rotto
+		v := skipBlanks(t, i+1)
+		if f = valueEnd(t, v); f < 0 {
+			return t, broken
 		}
-		i = saltaVuoti(t, f)
+		i = skipBlanks(t, f)
 		if i >= len(t) || t[i] != ',' && t[i] != '}' {
-			return t, rotto
+			return t, broken
 		}
-		if nome == chiave {
+		if name == key {
 			switch {
-			case valore != "":
+			case value != "":
 				return t[:v] + string(vj) + t[f:], nil
 			case t[i] == ',':
 				return t[:k] + strings.TrimLeft(t[i+1:], " \t\r\n"), nil
-			case virgola >= 0:
-				return t[:virgola] + t[virgola+1:k] + t[f:], nil
+			case comma >= 0:
+				return t[:comma] + t[comma+1:k] + t[f:], nil
 			default:
 				return t[:k] + t[f:], nil
 			}
 		}
 		if t[i] == ',' {
-			virgola = i
+			comma = i
 			i++
 		}
 	}
 	if i >= len(t) {
-		return t, rotto
+		return t, broken
 	}
-	if valore == "" {
+	if value == "" {
 		return t, nil
 	}
-	if saltaVuoti(t, inizio) == i { // oggetto vuoto
-		return t[:inizio] + "\n    " + riga + "\n" + strings.TrimLeft(t[inizio:], " \t\r\n"), nil
+	if skipBlanks(t, start) == i { // empty object
+		return t[:start] + "\n    " + line + "\n" + strings.TrimLeft(t[start:], " \t\r\n"), nil
 	}
-	return t[:inizio] + "\n    " + riga + "," + t[inizio:], nil
+	return t[:start] + "\n    " + line + "," + t[start:], nil
 }
 
-// saltaVuoti salta spazi e commenti.
-func saltaVuoti(t string, i int) int {
+// skipBlanks skips spaces and comments.
+func skipBlanks(t string, i int) int {
 	for i < len(t) {
 		switch {
 		case strings.ContainsRune(" \t\r\n", rune(t[i])):
@@ -352,9 +353,9 @@ func saltaVuoti(t string, i int) int {
 	return i
 }
 
-// fineValore restituisce la posizione dopo il valore JSON che inizia in i, o -1.
-func fineValore(t string, i int) int {
-	inizio, livello := i, 0
+// valueEnd returns the position after the JSON value that starts at i, or -1.
+func valueEnd(t string, i int) int {
+	start, depth := i, 0
 	for i < len(t) {
 		switch c := t[i]; {
 		case c == '"':
@@ -368,26 +369,26 @@ func fineValore(t string, i int) int {
 			}
 			i++
 		case c == '{' || c == '[':
-			livello++
+			depth++
 			i++
 		case c == '}' || c == ']':
-			if livello == 0 {
-				if i == inizio {
+			if depth == 0 {
+				if i == start {
 					return -1
 				}
 				return i
 			}
-			livello--
+			depth--
 			i++
-		case livello > 0 || c == '/':
-			if j := saltaVuoti(t, i); j > i {
+		case depth > 0 || c == '/':
+			if j := skipBlanks(t, i); j > i {
 				i = j
 				continue
 			}
 			i++
 			continue
 		case strings.ContainsRune(" \t\r\n,:", rune(c)):
-			if i == inizio {
+			if i == start {
 				return -1
 			}
 			return i
@@ -395,7 +396,7 @@ func fineValore(t string, i int) int {
 			i++
 			continue
 		}
-		if livello == 0 {
+		if depth == 0 {
 			return i
 		}
 	}
