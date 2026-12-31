@@ -1,4 +1,11 @@
-# AccountFence
+<a href="https://accountfence.dev">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/social-dark.png">
+    <img src="docs/social.png" alt="AccountFence. One computer, several Claude Code accounts, a fence between them." width="100%">
+  </picture>
+</a>
+
+# <img src="docs/accountfence.svg" alt="" width="32" height="32"> AccountFence
 
 **English** · [Italiano](README.it.md) · [accountfence.dev](https://accountfence.dev)
 
