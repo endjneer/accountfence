@@ -36,6 +36,7 @@ type server struct {
 	closeOnce sync.Once
 	timer     *time.Timer
 	open      func(...string) error
+	edit      func(string) error
 }
 
 type view struct {
@@ -180,7 +181,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			return
 		}
 		s.list(w)
-	case "POST /api/remove", "POST /api/login", "POST /api/open":
+	case "POST /api/remove", "POST /api/login", "POST /api/open", "POST /api/edit":
 		var d struct {
 			ID    string `json:"id"`
 			Index int    `json:"index"`
@@ -205,9 +206,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 				err = s.a.remove(p.ID)
 			case "/api/login":
 				err = s.open("login", p.ID)
-			case "/api/open":
+			case "/api/open", "/api/edit":
 				if d.Index < 0 || d.Index >= len(p.Folders) {
 					err = errf("the folder does not exist")
+				} else if q.URL.Path == "/api/edit" {
+					err = s.edit(p.Folders[d.Index])
 				} else {
 					err = s.open("open", "--index", fmt.Sprint(d.Index), p.ID)
 				}
@@ -295,7 +298,7 @@ func newServer(a Environment, host string) *server {
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
-	s := &server{a: a, token: hex.EncodeToString(b[:24]), code: hex.EncodeToString(b[24:]), host: host, done: make(chan struct{}), open: openTerminal}
+	s := &server{a: a, token: hex.EncodeToString(b[:24]), code: hex.EncodeToString(b[24:]), host: host, done: make(chan struct{}), open: openTerminal, edit: a.openVSCode}
 	s.timer = time.AfterFunc(2*time.Minute, func() { s.closeOnce.Do(func() { close(s.done) }) })
 	return s
 }

@@ -84,7 +84,7 @@ func mainCommand(args []string) (int, error) {
 			return 1, err
 		}
 		if len(args) > 0 && args[0] == "--json" { // for the menu of the Mac app
-			d := map[string]any{"language": "en", "profiles": append([]Profile{}, r.Profiles...)}
+			d := map[string]any{"language": "en", "vscode": a.vscodeStatus(), "profiles": append([]Profile{}, r.Profiles...)}
 			if inItalian() {
 				d["language"] = "it"
 			}
@@ -176,8 +176,32 @@ func mainCommand(args []string) (int, error) {
 		if len(args) == 1 {
 			args[0] = canonicalCommand(args[0])
 		}
+		if len(args) > 1 && canonicalCommand(args[0]) == "open" {
+			// PROFILE, or PROFILE INDEX for a folder other than the first.
+			i := 0
+			if len(args) > 2 {
+				if _, err := fmt.Sscan(args[2], &i); err != nil {
+					return 2, errf("invalid index: %s", args[2])
+				}
+			}
+			r, err := a.load()
+			if err != nil {
+				return 1, err
+			}
+			n, err := r.find(args[1])
+			if err != nil {
+				return 1, err
+			}
+			if i < 0 || i >= len(r.Profiles[n].Folders) {
+				return 1, errf("the folder does not exist")
+			}
+			if err := a.openVSCode(r.Profiles[n].Folders[i]); err != nil {
+				return 1, err
+			}
+			return 0, nil
+		}
 		if len(args) != 1 || args[0] != "connect" && args[0] != "disconnect" {
-			return 2, errf("usage: accountfence vscode connect|disconnect")
+			return 2, errf("usage: accountfence vscode connect|disconnect|open PROFILE")
 		}
 		file, err := a.vscode(args[0] == "connect")
 		for _, f := range file {

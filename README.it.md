@@ -71,14 +71,15 @@ sistema dall'**[ultima versione](https://github.com/endjneer/accountfence/releas
      `~/Claude/NICKNAME`.
    - **Login:** un account alla volta. Se nel browser era aperto quello sbagliato, te lo dice.
    - **Fine:** se usi VS Code puoi collegarlo subito.
-3. **Apri Claude** accanto alla cartella. Due account possono lavorare insieme.
+3. **Apri Claude** accanto alla cartella. Due account possono lavorare insieme. Se hai collegato VS Code c'è
+   anche **Apri in VS Code**.
 
 Per altri account premi **Aggiungi account**. Nickname, colore e cartelle si cambiano con **Modifica**, nel
 menu **···** di ogni account. Il pulsante delle impostazioni in alto ha la lingua (italiano o inglese) e
 l'aspetto.
 
-**Su Mac** AccountFence resta anche nella barra dei menu in alto: dalla sua icona avvii Claude con un account
-senza aprire la finestra, e scegli se aprirla all'accensione.
+**Su Mac** AccountFence resta anche nella barra dei menu in alto: dalla sua icona apri Claude o VS Code con un
+account senza aprire la finestra, e scegli se aprirla all'avvio del Mac.
 
 ## VS Code
 
@@ -91,8 +92,8 @@ aperto almeno una volta una cartella di WSL in VS Code.
   si fa dall'app, non dal pannello di VS Code.
 - **Conversazioni passate:** vedi quelle del profilo. Se prima usavi quella cartella senza profili,
   l'elenco continua a mostrare le vecchie conversazioni di `~/.claude`.
-- **Nessuna cartella aperta:** Claude non parte, perché non può sapere quale account usare. Usa File > Apri
-  cartella.
+- **Nessuna cartella aperta:** Claude non parte, perché non può sapere quale account usare. Premi **Apri in
+  VS Code** in AccountFence, oppure usa File > Apri cartella.
 - **Una finestra per cartella.** Se apri più cartelle insieme, conta quella in cui parte Claude.
 - **Cosa perdi:** Claude non può leggere i terminali e le schede aperte di VS Code. È un limite
   dell'estensione quando la si avvia da un altro programma.

@@ -80,16 +80,15 @@
   .pill { padding:3px 10px; border-radius:99px; background:var(--button); max-width:50%; overflow-wrap:anywhere; }
   .pill.good { background:var(--good-bg); } .pill.bad { background:var(--bad-bg); }
   .folders { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin-top:auto; padding-top:22px; }
-  button.folder { display:flex; align-items:center; gap:12px; width:100%; min-height:60px; padding:9px 10px 9px 14px; border-radius:16px; text-align:left; color:var(--text); background:var(--group); transition:transform .15s; }
-  button.folder:hover:enabled { background:var(--group); }
-  .folder:hover:enabled .do { background:var(--fill); color:var(--ink); }
-  button.folder:disabled { opacity:.55; }
-  button.folder:active:enabled { transform:scale(.985); }
+  .folder { display:flex; flex-wrap:wrap; align-items:center; gap:10px 12px; min-height:60px; padding:10px 10px 10px 14px; border-radius:16px; color:var(--text); background:var(--group); }
+  .folder .do { display:flex; gap:8px; } .folder.two .do { flex-basis:calc(100% + 4px); margin-left:-4px; }
+  .folder .do button { font-size:.88rem; } .folder.two .do button { flex:1; min-height:34px; padding:4px 8px; }
+  .folder .do button:hover:enabled { background:var(--fill); color:var(--ink); }
+  .plot .folder :focus-visible { outline-color:var(--accent); }
   .folder > svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linejoin:round; color:var(--muted); }
   .folder .where { flex:1; min-width:0; }
   .folder b, .folder small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .folder small { color:var(--muted); font-weight:400; font-size:.8rem; }
-  .folder .do { flex:none; padding:5px 14px; border-radius:99px; background:var(--button); font-size:.88rem; transition:background .15s, color .15s; }
   details.menu { position:relative; flex:none; }
   .menu summary { display:grid; place-items:center; width:34px; height:34px; border-radius:50%; list-style:none; cursor:pointer; background:var(--button); }
   .menu summary::-webkit-details-marker { display:none; }
@@ -286,6 +285,8 @@ const IT = {
   "projects": "progetti",
   "Names": "Nomi",
   "Email and folders": "Email e cartelle",
+  "Open in VS Code": "Apri in VS Code",
+  "Open {0} in VS Code": "Apri {0} in VS Code",
   "Done": "Fine",
   "Back": "Indietro",
   "What do you want to call your accounts?": "Come vuoi chiamare i tuoi account?",
@@ -385,11 +386,15 @@ const folderIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 
 const tilde = path => path === data.home || path.startsWith(data.home + "/") ? "~" + path.slice(data.home.length) : path;
 function folder(p, path, i, ok) {
   const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  const b = el("button", { className: "folder", title: path, ariaLabel: T("Open Claude in {0}", path), disabled: !ok, onclick: () => run("open", { id: p.id, index: i }) });
-  b.innerHTML = folderIcon;
-  b.append(el("span", { className: "where" }, el("b", { textContent: path.slice(cut + 1) || path }), el("small", { textContent: tilde(path.slice(0, cut) || path) })),
-    el("span", { className: "do", textContent: T("Open Claude") }));
-  return b;
+  const button = (text, label, via) => el("button", { textContent: text, ariaLabel: T(label, path), disabled: !ok, onclick: () => run(via, { id: p.id, index: i }) });
+  const e = el("div", { className: "folder", title: path });
+  e.innerHTML = folderIcon;
+  // VS Code only once connected: before, Claude would start there with the wrong account.
+  e.append(el("div", { className: "where" }, el("b", { textContent: path.slice(cut + 1) || path }), el("small", { textContent: tilde(path.slice(0, cut) || path) })),
+    el("div", { className: "do" }, button(T("Open Claude"), "Open Claude in {0}", "open"),
+      ...(data.vscode === "yes" ? [button(T("Open in VS Code"), "Open {0} in VS Code", "edit")] : [])));
+  e.classList.toggle("two", data.vscode === "yes");
+  return e;
 }
 function card(p) {
   const ok = signedIn(p);

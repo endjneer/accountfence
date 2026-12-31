@@ -204,6 +204,12 @@ func TestServer(t *testing.T) {
 	if ask("127.0.0.1:1", s.code, "POST", "/api/open", `{"id":"uno","index":5}`) != 400 || seen != nil {
 		t.Error("nonexistent folder accepted")
 	}
+	edited := ""
+	s.edit = func(dir string) error { edited = dir; return nil }
+	ask("127.0.0.1:1", s.code, "POST", "/api/edit", `{"id":"uno","index":0}`)
+	if filepath.Base(edited) != "x" {
+		t.Error(edited)
+	}
 	if c := ask("127.0.0.1:1", s.code, "POST", "/api/prefs", `{"theme":"dark"}`); c != http.StatusOK {
 		t.Error(c)
 	}

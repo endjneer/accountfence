@@ -73,13 +73,14 @@ from the **[latest release](https://github.com/endjneer/accountfence/releases/la
      default is `~/Claude/NICKNAME`.
    - **Sign in:** one account at a time. If the browser was signed in to the wrong one, you are told.
    - **Done:** if you use VS Code, connect it here.
-3. Press **Open Claude** next to a folder. Two accounts can work at the same time.
+3. Press **Open Claude** next to a folder. Two accounts can work at the same time. With VS Code connected,
+   **Open in VS Code** is there too.
 
 **Add account** adds an account; **Edit**, in the **···** menu of each account, changes nickname, colour and
 folders. The settings button at the top has the language (English or Italian) and the appearance.
 
-**On macOS** AccountFence also stays in the menu bar at the top: from its icon you start Claude with an
-account without opening the window, and choose whether to open it at login.
+**On macOS** AccountFence also stays in the menu bar at the top: from its icon you open Claude or VS Code
+with an account without opening the window, and choose whether to open it at login.
 
 ## VS Code
 
@@ -92,8 +93,8 @@ VS Code at least once.
   from the app, not from the VS Code panel.
 - **Past conversations** are those of the account. If you used that folder before, the list keeps showing
   the old conversations from `~/.claude`.
-- **No folder open:** Claude does not start, because it cannot tell which account to use. Use File > Open
-  Folder.
+- **No folder open:** Claude does not start, because it cannot tell which account to use. Press **Open in
+  VS Code** in AccountFence, or use File > Open Folder.
 - **One window per folder.** With several folders open, the one Claude starts in counts.
 - **What you lose:** Claude cannot read the terminals and tabs open in VS Code. This is a limit of the
   extension when another program starts it.
@@ -114,6 +115,7 @@ Only one line of `settings.json` changes; the original is kept next to it as `.b
 | `accountfence open NAME` | start Claude in the current folder |
 | `accountfence remove NAME` | remove an account from the list; its data stays |
 | `accountfence vscode connect` / `disconnect` | connect or disconnect VS Code |
+| `accountfence vscode open NAME` | open the account's folder in VS Code |
 | `accountfence check` | check that the accounts are separated |
 
 ## Good to know
