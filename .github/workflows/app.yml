@@ -84,7 +84,7 @@ jobs:
       - name: Window and menu bar icon on macOS
         if: runner.os == 'macOS'
         run: bash app/packaging/e2e-mac-window.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'macOS'
         with: { name: mac, path: "app/dist/*", retention-days: 7 }
       - name: End to end on Windows
