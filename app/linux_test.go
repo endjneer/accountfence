@@ -169,22 +169,28 @@ func TestShellPath(t *testing.T) {
 }
 
 // On a full disk settings.json stays as it was. The limit on the size of a file stands in for it: there is room
-// for the copy, not for the line to add.
+// for the copy, not for the line to add. Another process has it, or it would stop the log of "go test" too.
 func TestDiskFull(t *testing.T) {
-	f := filepath.Join(t.TempDir(), "settings.json")
-	before := `{"a": 1}`
-	write(t, f, before)
-	var old syscall.Rlimit
-	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &old); err != nil {
-		t.Skip(err)
+	const before = `{"a": 1}`
+	if f := os.Getenv("TEST_DISK_FULL"); f != "" {
+		signal.Ignore(syscall.SIGXFSZ)
+		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: uint64(len(before)) + 1, Max: uint64(len(before)) + 1}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := connectEditor(f, "/x/"+vscodeName); err == nil {
+			t.Error("nobody notices")
+		}
+		return
 	}
-	signal.Ignore(syscall.SIGXFSZ)
-	defer signal.Reset(syscall.SIGXFSZ)
-	_ = syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: uint64(len(before)) + 1, Max: old.Max})
-	_, err := connectEditor(f, "/x/"+vscodeName)
-	_ = syscall.Setrlimit(syscall.RLIMIT_FSIZE, &old)
-	if b, _ := os.ReadFile(f); err == nil || string(b) != before {
-		t.Errorf("%v: %s", err, b)
+	f := filepath.Join(t.TempDir(), "settings.json")
+	write(t, f, before)
+	c := exec.Command(os.Args[0], "-test.run=^TestDiskFull$")
+	c.Env = append(os.Environ(), "TEST_DISK_FULL="+f)
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Errorf("%v: %s", err, out)
+	}
+	if b, _ := os.ReadFile(f); string(b) != before || !exists(f+".bak-accountfence") {
+		t.Errorf("%s", b)
 	}
 }
 
