@@ -49,8 +49,8 @@ It protects you from mistakes, not from a program that is deliberately trying to
 
 ## Install
 
-You need [Claude Code](https://code.claude.com/docs/en/setup). Download the package for your system
-from the **[latest release](https://github.com/endjneer/accountfence/releases/latest)**, then:
+You need [Claude Code](https://code.claude.com/docs/en/setup) and, on a Mac, macOS 13.1 or later. Download
+the package for your system from the **[latest release](https://github.com/endjneer/accountfence/releases/latest)**, then:
 
 - **Ubuntu, Debian, WSL:** `sudo apt install ./accountfence_VERSION_amd64.deb`
 - **Other Linux:** install `bubblewrap`, extract the `.tar.gz` and run `./install.sh`
@@ -61,7 +61,17 @@ from the **[latest release](https://github.com/endjneer/accountfence/releases/la
   To avoid the block, use `accountfence-VERSION-mac.tar.gz` instead: extract it and run
   `bash install-mac.sh`, which puts the app in `~/Applications`. Before updating, quit AccountFence from
   its icon in the menu bar.
-- **Windows:** `AccountFence-VERSION-Setup.exe`. It is not signed, so SmartScreen shows a warning.
+- **Windows:** `AccountFence-VERSION-Setup.exe`. It is not signed, so SmartScreen shows a warning. Claude Code
+  must be version 2.1.295 or later: `claude update`.
+
+**To update**, install the new package over the old one: accounts, logins and history stay. AccountFence does
+not look for new versions by itself: on GitHub press **Watch > Custom > Releases** to be told. How to check
+that a download is genuine is in [SECURITY.md](SECURITY.md).
+
+**From the `.tar.gz` to the `.deb`**, delete the old copy first, or it will keep opening instead of the new one:
+`rm ~/.local/bin/accountfence ~/.local/bin/accountfence-vscode ~/.local/share/applications/accountfence.desktop`.
+Then connect VS Code again. **On a Mac, from the `.tar.gz` to the `.dmg`**, delete
+`~/Applications/AccountFence.app` first; then run the command for the terminal again and connect VS Code again.
 
 ## Use
 
@@ -98,13 +108,15 @@ VS Code at least once.
 - **No folder open:** Claude does not start, because it cannot tell which account to use. Press **Open in
   VS Code** in AccountFence, or use File > Open Folder.
 - **One window per folder.** With several folders open, the one Claude starts in counts.
+- **New profile of VS Code?** Press **Connect VS Code** again: each profile has its own settings.
 - **What you lose:** Claude cannot read the terminals and tabs open in VS Code. This is a limit of the
   extension when another program starts it.
 - **Leave "Use Terminal" off** in the extension's settings: it bypasses AccountFence.
 - **Before uninstalling on Linux or macOS**, disconnect VS Code (**Disconnect**), or the extension will not
   find the program. On Windows the uninstaller does it.
 
-Only one line of `settings.json` changes; the original is kept next to it as `.bak-accountfence`.
+Only one line of `settings.json` changes; the file as it was before connecting is kept next to it as
+`.bak-accountfence`.
 
 ## Command line
 
@@ -115,23 +127,51 @@ Only one line of `settings.json` changes; the original is kept next to it as `.b
 | `accountfence add --name N --email E --folder F` | add an account |
 | `accountfence login NAME` | sign in |
 | `accountfence open NAME` | start Claude in the current folder |
+| `accountfence --resume ID` | go on with a conversation: Claude prints this line when you close it |
 | `accountfence remove NAME` | remove an account from the list; its data stays |
 | `accountfence vscode connect` / `disconnect` | connect or disconnect VS Code |
 | `accountfence vscode open NAME` | open the account's folder in VS Code |
 | `accountfence check` | check that the accounts are separated |
 
+On Windows the command is not in the PATH. In PowerShell write
+`& "$env:LOCALAPPDATA\Programs\AccountFence\accountfence.exe"` in place of `accountfence`. Where the command is not
+in the PATH, the line that Claude prints when you close it begins with `claude`: take only the ID from it. Never
+put `sudo` before `accountfence`.
+
 ## Good to know
 
 - **Start Claude from AccountFence.** Plain `claude` and the Claude desktop app bypass it and see everything.
 - **Folders you have not assigned are visible to every account**, including `/tmp` and, on WSL, the `C:` drive.
+- **On WSL keep the projects in the Linux home**, not on `C:`. There a folder is hidden only under its exact
+  name, capitals included, and the Windows programs that Claude starts, such as `powershell.exe`, run outside
+  the fence.
 - **SSH keys and git configuration** are shared. `gh` is separate only if you choose so.
-- **Assigning a folder while Claude is open:** on Linux, other accounts' sessions that can still see it are
-  blocked until you reopen them.
-- **Removing an account** deletes nothing, but its folders are no longer hidden from the others.
-- **`sudo`** does not work inside Claude on Linux, and may not on macOS. Use your own terminal.
+- **Keys and providers in the settings of a project** (`ANTHROPIC_API_KEY`, `apiKeyHelper`, Bedrock and the
+  like) have no effect on Claude, which always uses the login of the account; the commands it runs still find
+  them, MCP servers and hooks do not. If your company reaches Claude through a server of its own, say so in the
+  settings of the account. A server that wants a key of its own does not work with AccountFence.
+- **The checks at every message** are hooks: `disableAllHooks` has no effect, and the status line is the one of
+  AccountFence. `--safe-mode` and `--bare` skip them: on macOS and Linux the fence stays, on Windows they are refused.
+- **The settings of a company** win over AccountFence and can switch its checks off: `accountfence check` tells you.
+- **Each account needs its own email.** If one email belongs to two organizations, such as yours and your
+  company's, AccountFence remembers the one you signed in to and stops Claude when it changes. For a Claude
+  Console account sign in with `accountfence open NAME auth login --console`.
+- **Assigning a folder while Claude is open:** on Linux it disappears at once from the sessions of the other
+  accounts; on macOS those sessions are blocked until you reopen them.
+- **Moving a project folder:** choose it again with **Edit**. Under its new name the other accounts can see it
+  until you do. The window tells you when a folder is not where it was.
+- **Agent teams** stay in one window: separate tmux or iTerm2 panes would be outside the fence. For the same
+  reason Claude does not see your tmux sessions, but has a tmux of its own, a new one each time it is opened.
+- **Background sessions** (`/background`, `claude agents`) are off on macOS, Linux and WSL: they would go on
+  outside the fence, or inside an old one. To have them anyway set `CLAUDE_CODE_DISABLE_AGENT_VIEW=0`, in the
+  terminal or in the settings of the account: when the fence no longer holds they are blocked.
+- **Removing an account** deletes nothing, but its folders are no longer hidden from the others. Added again
+  with the same email, it finds its login and history.
+- **`sudo` and the programs installed as snaps** do not work inside Claude on Linux. On macOS `sudo` may not
+  either. Use your own terminal.
 - **macOS:** tools that create their own sandbox fail inside Claude (`/sandbox`, Homebrew from source,
-  `xcodebuild`, `swift build` without `--disable-sandbox`). All logins share one Keychain, which is
-  protected by macOS but not by the sandbox.
+  `xcodebuild`, `swift build` without `--disable-sandbox`). All logins share one Keychain, which the sandbox
+  does not separate: a command run by Claude could read the login of another account.
 - **If the sandbox does not start on Ubuntu 23.10 or later**, install the `.deb`: it adds the AppArmor
   permission that the `.tar.gz` lacks. Without a sandbox, AccountFence does not start Claude.
 
@@ -142,8 +182,10 @@ Only one line of `settings.json` changes; the original is kept next to it as `.b
 | List of accounts | `~/.config/accountfence` | `%LOCALAPPDATA%\AccountFence\conf` |
 | Logins and history | `~/.local/share/accountfence/profili` | `%LOCALAPPDATA%\AccountFence\profili` |
 
-Uninstalling does not delete it. Nothing is sent anywhere: the window is a page served only on
-`127.0.0.1`, protected by a random code, and the program ends when you close it.
+Uninstalling does not delete it. Next to the list, `profili.json`, there is a copy, `profili.json.bak`. On
+macOS and Linux Claude's temporary files (output of commands, pasted images) are kept with the history, and
+deleted after a month; those of the account that uses `~/.claude` stay in `/tmp`. Nothing is sent anywhere: the window is a page served only on `127.0.0.1`, protected by a
+random code, and the program ends when you close it.
 
 ## Development
 

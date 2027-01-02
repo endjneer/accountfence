@@ -87,6 +87,19 @@ func (a Environment) linkHistory(p Profile, dir string) {
 	}
 }
 
+// unlinkHistory removes the links of linkHistory that lead to a folder of ours. With nobody looking
+// after them, Claude opened with the account of ~/.claude would write its conversations there.
+func (a Environment) unlinkHistory(folder string) {
+	links := filepath.Join(a.Home, ".claude", "projects")
+	entries, _ := os.ReadDir(links)
+	for _, e := range entries {
+		link := filepath.Join(links, e.Name())
+		if t, err := os.Readlink(link); err == nil && inside(t, folder) {
+			_ = os.Remove(link) // only the link: the conversations stay
+		}
+	}
+}
+
 // extractSettings takes --settings out of the arguments: it must be merged with ours, because
 // only one counts.
 func extractSettings(args []string) (rest []string, value string) {
@@ -133,12 +146,24 @@ func readSettings(value string) (map[string]any, error) {
 	b := []byte(value)
 	if !strings.HasPrefix(strings.TrimSpace(value), "{") {
 		var err error
-		if b, err = os.ReadFile(value); err != nil {
+		if b, err = readFile(value); err != nil {
 			return nil, err
 		}
 	}
 	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, errf("--settings is not valid: %w", err)
+	}
+	// For a value of the wrong type Claude leaves out the whole file, our checks included.
+	for key, lists := range map[string][]string{"hooks": {"SessionStart", "UserPromptSubmit", "PreToolUse"}, "env": nil, "permissions": {"allow", "ask", "deny"}} {
+		inner, ok := m[key].(map[string]any)
+		wrong := !ok && m[key] != nil
+		for _, k := range lists {
+			_, ok := inner[k].([]any)
+			wrong = wrong || !ok && inner[k] != nil
+		}
+		if wrong {
+			return nil, errf("--settings is not valid: %w", errors.New(key))
+		}
 	}
 	return m, nil
 }
@@ -171,6 +196,13 @@ func (a Environment) vscodeFiles() []string {
 		if exists(b) || filepath.Base(b) == "Machine" {
 			f = append(f, filepath.Join(b, "settings.json"))
 		}
+		// Each profile of VS Code has its own settings and takes nothing from the main ones.
+		profiles, _ := os.ReadDir(filepath.Join(b, "profiles"))
+		for _, v := range profiles {
+			if v.IsDir() && v.Name() != "builtin" {
+				f = append(f, filepath.Join(b, "profiles", v.Name(), "settings.json"))
+			}
+		}
 	}
 	return f
 }
@@ -184,6 +216,7 @@ func (a Environment) openVSCode(dir string) error {
 	if !exists(dir) {
 		return errf("the folder does not exist")
 	}
+	useShellPath() // opened with its command, VS Code does not look for it by itself. It can take seconds: once
 	for _, e := range []struct{ mac, linux, windows string }{
 		{"Visual Studio Code", "code", `Microsoft VS Code\Code.exe`},
 		{"Visual Studio Code - Insiders", "code-insiders", `Microsoft VS Code Insiders\Code - Insiders.exe`},
@@ -241,44 +274,62 @@ func (a Environment) vscode(connect bool) ([]string, error) {
 		value = n
 	}
 	file := a.vscodeFiles()
-	if len(file) == 0 {
+	if connect && len(file) == 0 { // to disconnect, as whoever uninstalls does, there is nothing to do
 		return nil, errf("VS Code not found: open it at least once (on WSL, with a WSL folder)")
 	}
 	var handled []string
+	var failed []error // a file that cannot be changed must not leave the others as they were
 	for _, f := range file {
-		// A settings.json can be a link (dotfiles): the real file is changed.
-		if v, err := filepath.EvalSymlinks(f); err == nil {
-			f = v
-		}
-		b, err := os.ReadFile(f)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return handled, err
-		}
-		updated, err := setKey(string(b), vscodeKey, value)
+		changed, err := connectEditor(f, value)
 		if err != nil {
-			return handled, fmt.Errorf("%s: %w", f, err)
+			failed = append(failed, err)
+		} else if changed {
+			handled = append(handled, f)
 		}
-		if updated == string(b) {
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
-			return handled, err
-		}
-		if bak := f + ".bak-accountfence"; len(b) > 0 && !exists(bak) {
-			if err := os.WriteFile(bak, b, 0o600); err != nil {
-				return handled, err
-			}
-		}
-		// If the replacement fails (on Windows, file open in another program) the file is rewritten
-		// in place: the backup copy is already there.
-		if writeAtomic(f, []byte(updated), 0o644) != nil {
-			if err := os.WriteFile(f, []byte(updated), 0o644); err != nil {
-				return handled, err
-			}
-		}
-		handled = append(handled, f)
 	}
-	return handled, nil
+	if !connect {
+		a.unlinkHistory(a.Data)
+	}
+	return handled, errors.Join(failed...)
+}
+
+// connectEditor writes the path of the wrapper in a settings.json, or removes it if it is empty.
+func connectEditor(f, wrapper string) (changed bool, err error) {
+	// A settings.json can be a link (dotfiles): the real file is changed.
+	if v, err := filepath.EvalSymlinks(f); err == nil {
+		f = v
+	}
+	b, err := os.ReadFile(f)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	if wrapper == "" && !strings.Contains(string(b), vscodeName) {
+		return false, nil // the one of someone else, such as a company, is not ours to remove
+	}
+	updated, err := setKey(string(b), vscodeKey, wrapper)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", f, err)
+	}
+	if updated == string(b) {
+		return false, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+		return false, err
+	}
+	// The copy is the file as it was without us: disconnecting must not write over it.
+	if bak := f + ".bak-accountfence"; len(b) > 0 && (!strings.Contains(string(b), vscodeName) || !exists(bak)) {
+		if err := writeAtomic(bak, b, 0o600); err != nil {
+			return false, err
+		}
+	}
+	err = writeAtomic(f, []byte(updated), 0o644)
+	// If only the replacement fails (on Windows, file open in another program) the file is rewritten in
+	// place: the backup copy is already there. For any other error, such as a full disk, that would
+	// leave it cut short.
+	if replace := (*os.LinkError)(nil); errors.As(err, &replace) {
+		err = os.WriteFile(f, []byte(updated), 0o644)
+	}
+	return err == nil, err
 }
 
 // vscodeStatus: "" if there is no editor, "yes" if all go through the app, otherwise "no".
@@ -366,6 +417,8 @@ func setKey(t, key, value string) (string, error) {
 	if len(found) > 0 {
 		var without string
 		switch e := found[0]; {
+		case t[start:e.key] == "\n    " && t[e.end] == ',': // as added below: the rest goes back to how it was
+			without = t[:start] + t[e.after+1:]
 		case t[e.after] == ',':
 			without = t[:e.key] + strings.TrimLeft(t[e.after+1:], " \t\r\n")
 		case e.comma >= 0:

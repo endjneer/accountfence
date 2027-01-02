@@ -13,6 +13,8 @@ const (
 	noWindow   = 0x08000000
 )
 
+func withSudo(string) bool { return false }
+
 func hideWindow(c *exec.Cmd) {
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: noWindow}
 }
@@ -23,6 +25,9 @@ func linkFolder(actual, link string) error {
 	hideWindow(c)
 	return c.Run()
 }
+
+// useShellPath: on Windows PATH is the same for everybody.
+func useShellPath() {}
 
 // openTerminal always uses the console version, which sits next to the one with the window.
 func openTerminal(args ...string) error {
@@ -37,6 +42,17 @@ func openTerminal(args ...string) error {
 	}
 	go func() { _ = c.Wait() }()
 	return nil
+}
+
+// attachConsole gives a program opened by the window the keyboard and the screen of its new console: Go
+// starts it with all three connected to nothing.
+func attachConsole() {
+	if f, err := os.OpenFile("CONIN$", os.O_RDWR, 0); err == nil {
+		os.Stdin = f
+	}
+	if f, err := os.OpenFile("CONOUT$", os.O_RDWR, 0); err == nil {
+		os.Stdout, os.Stderr = f, f
+	}
 }
 
 func openPage(url string) error {

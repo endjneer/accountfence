@@ -62,6 +62,7 @@
   .plot h2 { font-size:clamp(1.9rem, 1.4rem + 1.6vw, 2.5rem); line-height:1.05; font-weight:850; letter-spacing:-.04em; }
   .plot .muted { color:inherit; margin-top:4px; }
   .plot .state { display:flex; align-items:center; align-self:flex-start; gap:7px; margin:18px 0 0; padding:3px 12px 3px 10px; border-radius:99px; color:inherit; background:color-mix(in srgb, var(--ink) 16%, transparent); }
+  .plot .gone { padding:10px 16px 11px 14px; border-radius:16px; gap:10px; overflow-wrap:anywhere; }
   .state::before { content:""; width:8px; height:8px; flex:none; border-radius:50%; background:currentColor; }
   .state.bad::before { background:none; box-shadow:inset 0 0 0 2px currentColor; }
   .plot .menu summary { background:color-mix(in srgb, var(--ink) 16%, transparent); }
@@ -233,7 +234,7 @@
   </fieldset>
   <h3>About</h3>
   <div class="group">
-    <div class="option"><div><b>Version</b></div><span class="muted" id="version"></span></div>
+    <div class="option"><div><b>Version</b><small>New versions: accountfence.dev</small></div><span class="muted" id="version"></span></div>
     <div class="option native-only" hidden><div><b>AccountFence is running</b><small>Closing the window leaves it in the menu bar.</small></div><button id="quit">Quit AccountFence</button></div>
   </div>
   <div class="actions"><button class="primary" id="settings-done">Done</button></div>
@@ -245,19 +246,22 @@
   <div class="actions"><button id="keep">Cancel</button><button class="danger" id="remove">Remove from list</button></div>
 </dialog>
 
-<script>
+<script nonce="{{nonce}}">
 // The token in the address works once: it is traded for the code sent with every request.
-// The code stays in this tab, so the page can be reloaded.
-let code = "";
+// The code stays with this page of the tab's history, so it can be reloaded, and with the tab, for when the
+// address is typed again. The second fails for those who do not let sites save data.
+const kept = history.state || {};
+let code = kept.code || "";
+try { code ||= sessionStorage.getItem("code") || ""; } catch {}
 async function enter() {
   const t = new URLSearchParams(location.search).get("t");
   try {
     if (t) {
       const r = await fetch("/api/enter", { method: "POST", body: JSON.stringify({ t }) });
-      if (r.ok) sessionStorage.setItem("code", (await r.json()).code);
+      if (r.ok) code = (await r.json()).code;
     }
-    code = sessionStorage.getItem("code") || "";
-    history.replaceState(null, "", "/");
+    history.replaceState({ code }, "", "/");
+    sessionStorage.setItem("code", code);
   } catch {}
 }
 // Texts are in English and are the keys of the Italian translation; {0} is the variable part.
@@ -272,6 +276,7 @@ const IT = {
   "Allow it in System Settings > General > Login Items.": "Consentilo in Impostazioni di Sistema > Generali > Elementi login.",
   "About": "Informazioni",
   "Version": "Versione",
+  "New versions: accountfence.dev": "Nuove versioni: accountfence.dev",
   "AccountFence is running": "AccountFence è in esecuzione",
   "Closing the window leaves it in the menu bar.": "Se chiudi la finestra resta nella barra dei menu.",
   "Quit AccountFence": "Esci da AccountFence",
@@ -304,6 +309,7 @@ const IT = {
   "Disconnect": "Scollega",
   "Connect VS Code": "Collega VS Code",
   "Wrong account: {0}": "Account sbagliato: {0}",
+  "{0} is not there. If you moved it, the other accounts can see it: press Edit and choose it again.": "{0} non c'è. Se l'hai spostata la vedono anche gli altri account: premi Modifica e sceglila di nuovo.",
   "Not signed in": "Da collegare",
   "Sign in again": "Rifai il login",
   "Sign in": "Accedi",
@@ -354,6 +360,7 @@ const IT = {
   "Connect it: it will use the account that owns the open folder.": "Collegalo: userà da solo l'account della cartella aperta.",
   "✓ VS Code connected. Reload its window.": "✓ VS Code collegato. Ricarica la sua finestra.",
   "Go to your accounts": "Vai ai tuoi account",
+  "This folder did not exist and was created empty: {0}. If your projects are somewhere else, correct it.": "Questa cartella non esisteva ed è stata creata vuota: {0}. Se i tuoi progetti sono altrove, correggila.",
   "Give every account a nickname, or remove the ones you do not need.": "Dai un nickname a ogni account, oppure togli quelli che non ti servono.",
   "Two accounts have the same nickname: change one.": "Due account hanno lo stesso nickname: cambiane uno.",
 };
@@ -373,6 +380,7 @@ const colors = ["#3b82f6", "#ea580c", "#16a34a", "#a855f7", "#db2777", "#0891b2"
 let data = { profiles: [] }, editing = null, setup = null, toRemove = null;
 
 async function call(via, body) {
+  if (body) say("");
   let r;
   try {
     r = await fetch("/api/" + via, { method: body ? "POST" : "GET", headers: { "X-Code": code }, body: body && JSON.stringify(body) });
@@ -386,13 +394,31 @@ function el(tag, props, ...children) {
   e.append(...children);
   return e;
 }
-function warn(text) { $("warning").textContent = text; $("warning").hidden = !text; }
-async function run(via, body) {
-  try { show(await call(via, body)); } catch (e) { warn(e.message); }
+function warn(text) {
+  const w = $("warning");
+  if (w.textContent !== (text || "")) w.textContent = text || ""; // written again, screen readers would read it again
+  w.hidden = !text;
 }
-function show(d) {
+// What answers the last thing the user did stays until they do another one, or something changes: the
+// page refreshes by itself and would wipe it before it is read.
+let said = "";
+function say(text) {
+  said = text;
+  warn(said || data.warning);
+  if (said) $("warning").scrollIntoView({ block: "center" });
+}
+// A missing folder is created, but maybe its name was mistyped: then the right one is still in view of
+// the other accounts.
+function sayCreated(folders) {
+  if (folders.length) say(T("This folder did not exist and was created empty: {0}. If your projects are somewhere else, correct it.", folders.join(", ")));
+}
+async function run(via, body) {
+  try { show(await call(via, body)); } catch (e) { (body ? say : warn)(e.message); }
+}
+function show({ created, ...d }) {
   const same = JSON.stringify(d) === JSON.stringify(data);
-  warn(d.warning);
+  if (!same) said = "";
+  warn(said || d.warning);
   if (same || drag) return;
   data = d;
   if (!d.profiles.length && !setup) startSetup();
@@ -451,7 +477,8 @@ function card(p) {
     el("p", { className: "status state " + (ok ? "good" : "bad"),
       textContent: ok ? T("Signed in") : p.signedInAs ? T("Wrong account: {0}", p.signedInAs) : T("Not signed in") }),
     ...(ok ? [] : [el("button", { className: "sign-in", textContent: p.signedInAs ? T("Sign in again") : T("Sign in"), onclick: () => run("login", { id: p.id }) })]),
-    el("div", { className: "folders" }, ...p.folders.map((f, i) => folder(p, f, i, ok))));
+    ...p.missing.map(f => el("p", { className: "status state bad gone", textContent: T("{0} is not there. If you moved it, the other accounts can see it: press Edit and choose it again.", tilde(f)) })),
+    el("div", { className: "folders" }, ...p.folders.map((f, i) => folder(p, f, i, ok && !p.missing.includes(f)))));
   e.dataset.id = p.id;
   e.firstChild.dataset.letter = [...p.name][0].toUpperCase();
   e.classList.toggle("pale", pale(p.color));
@@ -553,6 +580,7 @@ function entry(existing) {
   return { name: "", email: existing || "", folders: null, color: colors[n % colors.length], default: !!existing, github: false };
 }
 function startSetup() {
+  say("");
   const first = !data.profiles.length;
   setup = { step: 1, entries: [], first, error: "", where: -1, created: [] };
   if (data.existing) setup.entries.push(entry(data.existing));
@@ -664,6 +692,7 @@ function step4() {
 }
 function go(step) { Object.assign(setup, { step, error: "", where: -1 }); draw(true); }
 async function advance() {
+  say("");
   const v = setup.entries;
   if (setup.step === 1) {
     const names = [...data.profiles, ...v].map(x => x.name.trim().toLowerCase());
@@ -679,6 +708,7 @@ async function advance() {
       setup.step = 3;
       show(d);
       go(3);
+      sayCreated(d.created.filter(f => !v.some(x => x.suggested === f)));
     } catch (e) {
       if (e.index === undefined) setup.error = e.message;
       else Object.assign(setup, { error: "", where: e.index, entryError: e.message });
@@ -695,10 +725,11 @@ $("edit-form").onsubmit = async ev => {
   const f = ev.target.elements;
   try {
     const d = await call("save", { id: editing.id, name: f.name.value, email: f.email.value,
-      color: f.color.value, folders: f.folders.value.split("\n"), github: f.github.checked });
+      color: f.color.value, folders: f.folders.value.split("\n"), github: f.github.checked, before: editing });
     $("editor").close();
     show(d);
-  } catch (e) { $("error").textContent = e.message; }
+    sayCreated(d.created);
+  } catch (e) { $("error").textContent = e.message; run("profiles"); } // Edit again must find what has changed
 };
 const root = document.documentElement;
 // The Mac app also looks after what a page cannot do: title bar colour, opening at login, quitting.
@@ -714,8 +745,7 @@ function loginState(v) {
   $("login-note").textContent = v === "blocked" ? T("Allow it in System Settings > General > Login Items.") : T("AccountFence starts with the Mac and stays in the menu bar.");
 }
 function openSettings() {
-  if ($("settings").open) return;
-  for (const d of document.querySelectorAll("dialog[open]")) d.close();
+  if (document.querySelector("dialog[open]")) return; // what is being typed there must not be lost
   app?.postMessage({ login: "ask" });
   $("settings").showModal();
 }
@@ -725,11 +755,11 @@ $("login").onchange = e => app?.postMessage({ login: e.target.checked ? "on" : "
 $("quit").onclick = () => app?.postMessage({ quit: true });
 for (const r of $("theme").querySelectorAll("input")) {
   r.checked = r.value === root.dataset.theme;
-  r.onchange = () => { root.dataset.theme = r.value; tellApp(); call("prefs", { theme: r.value }).catch(e => warn(e.message)); };
+  r.onchange = () => { root.dataset.theme = r.value; tellApp(); call("prefs", { theme: r.value }).catch(e => say(e.message)); };
 }
 $("language").value = root.dataset.choice;
 $("language").onchange = async e => {
-  try { await call("prefs", { language: e.target.value }); sessionStorage.setItem("settings", "open"); location.reload(); } catch (x) { warn(x.message); }
+  try { await call("prefs", { language: e.target.value }); history.replaceState({ code, settings: true, setup }, ""); location.reload(); } catch (x) { say(x.message); }
 };
 $("add").onclick = startSetup;
 $("cancel").onclick = () => $("editor").close();
@@ -745,11 +775,13 @@ setInterval(async () => {
   await run("profiles");
   busy = false;
 }, 3000);
-enter().then(() => {
+enter().then(async () => {
   if (code) new EventSource("/alive?c=" + code);
-  // The page reloads to change language: the settings stay open.
-  if (sessionStorage.getItem("settings")) { sessionStorage.removeItem("settings"); openSettings(); }
-  run("profiles");
+  // The page reloads to change language: the settings stay open, and the guide as it was.
+  setup = kept.setup || null;
+  if (kept.settings) openSettings();
+  await run("profiles");
+  if (kept.setup) draw();
 });
 </script>
 </body>

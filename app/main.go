@@ -3,11 +3,13 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -19,6 +21,8 @@ func (e *list) String() string     { return strings.Join(*e, ",") }
 func (e *list) Set(s string) error { *e = append(*e, s); return nil }
 
 func main() {
+	// For the errors that come before the choice of the user is read.
+	language.Store(fromCode(cmp.Or(os.Getenv("ACCOUNTFENCE_LANG"), systemLanguage())))
 	args := os.Args[1:]
 	if startedByVSCode(os.Args[0]) {
 		a, err := newEnvironment()
@@ -43,6 +47,8 @@ func main() {
 	pause := len(args) > 1 && canonicalCommand(args[0]) == "--pause"
 	if pause {
 		args = args[1:]
+		attachConsole()
+		useShellPath()
 	}
 	n, err := mainCommand(args)
 	if err != nil {
@@ -59,7 +65,7 @@ func main() {
 func mainCommand(args []string) (int, error) {
 	a, err := newEnvironment()
 	if err != nil {
-		return 1, err
+		return 2, err // the hooks must stop Claude here too
 	}
 	a.chooseLanguage()
 	cmd, typed := "", ""
@@ -67,9 +73,17 @@ func mainCommand(args []string) (int, error) {
 		typed, args = args[0], args[1:]
 		cmd = canonicalCommand(typed)
 	}
-	need := func() (string, error) {
+	// Stopped by the filter, on Windows, Claude could take the other account off the list or open it.
+	if os.Getenv(profileVar) != "" && slices.Contains([]string{"", "window", "add", "remove", "login", "open", "vscode", "--resume"}, cmd) {
+		return 2, errf("this command is for you, not for Claude: use a terminal that was not opened by it")
+	}
+	need := func(words int) (string, error) {
 		if len(args) == 0 {
 			return "", errf("the profile name is missing: accountfence %s PROFILE", typed)
+		}
+		// "remove Acme old", with the quotes forgotten, must not remove Acme.
+		if len(args) > words {
+			return "", errf("unexpected argument: %s", args[words])
 		}
 		return args[0], nil
 	}
@@ -92,7 +106,7 @@ func mainCommand(args []string) (int, error) {
 		}
 		for _, p := range r.Profiles {
 			status := tr("not signed in")
-			if e := a.signedInEmail(p); strings.EqualFold(e, p.Email) {
+			if e := a.signedInAs(p); strings.EqualFold(e, p.Email) {
 				status = tr("signed in")
 			} else if e != "" {
 				status = tr("WRONG ACCOUNT: %s", e)
@@ -132,9 +146,12 @@ func mainCommand(args []string) (int, error) {
 		if err != nil {
 			return 1, err
 		}
+		for _, c := range p.created {
+			fmt.Print(tr("Note: %s did not exist and was created empty.\n", c))
+		}
 		fmt.Print(tr("Created. Next: accountfence login %s\n", p.ID))
 	case "remove":
-		id, err := need()
+		id, err := need(1)
 		if err != nil {
 			return 1, err
 		}
@@ -143,7 +160,7 @@ func mainCommand(args []string) (int, error) {
 		}
 		fmt.Println(tr("Removed from the list. The files stay, but its folders are no longer hidden from the other profiles."))
 	case "login":
-		id, err := need()
+		id, err := need(1)
 		if err != nil {
 			return 1, err
 		}
@@ -156,17 +173,20 @@ func mainCommand(args []string) (int, error) {
 			}
 			args = args[2:]
 		}
-		id, err := need()
+		id, err := need(len(args)) // the others are for Claude
 		if err != nil {
 			return 1, err
 		}
 		return a.start(id, index, args[1:])
+	case "--resume":
+		return a.resume(args)
 	case "guard", "filter":
-		if cmd == "guard" {
-			err = a.guard(runtime.GOOS != "windows")
-		} else {
-			err = a.filter(os.Stdin)
-		}
+		err := inTime(func() error {
+			if cmd == "guard" {
+				return a.guard(runtime.GOOS != "windows")
+			}
+			return a.filter(os.Stdin)
+		})
 		if err != nil {
 			return 2, err // in Claude Code hooks, exit code 2 blocks
 		}

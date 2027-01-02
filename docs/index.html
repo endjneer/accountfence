@@ -158,7 +158,7 @@
         <li><b>Folder not assigned, or account not signed in:</b> Claude does not answer and tells you why. Sign in from the app, not from the VS Code panel.</li>
         <li><b>What you lose:</b> Claude cannot read the terminals and tabs open in VS Code. This is a limit of the extension when another program starts it.</li>
         <li><b>Leave "Use Terminal" off</b> in the extension's settings: it bypasses AccountFence.</li>
-        <li><b>One line of <code>settings.json</code> changes.</b> The original is kept next to it as <code>.bak-accountfence</code>.</li>
+        <li><b>One line of <code>settings.json</code> changes.</b> The file as it was before connecting is kept next to it as <code>.bak-accountfence</code>.</li>
       </ul>
     </div>
     <div class="wins" role="img" aria-label="Illustration: three VS Code windows. The one open on the Personal folder uses the Personal account, the one on the Work folder uses the Work account, and in a folder assigned to no account Claude does not answer.">
@@ -177,7 +177,7 @@
     <div class="plats">
       <div class="plat" data-os="mac">
         <h3>macOS <span class="tag" hidden>Your system</span></h3>
-        <p class="kind">Apple silicon and Intel · 6 MB</p>
+        <p class="kind">macOS 13.1 or later, Apple silicon and Intel · 6 MB</p>
         <a class="btn go" href="https://github.com/endjneer/accountfence/releases/download/v0.8.1/AccountFence-0.8.1.dmg">Download <span class="vh">macOS: </span><span class="mono">AccountFence-0.8.1.dmg</span></a>
         <p>Open the disk image and drag the app into Applications. It is not notarized by Apple, so the first time macOS blocks it: open System Settings &gt; Privacy &amp; Security and press <b>Open Anyway</b>.</p>
       </div>
@@ -185,7 +185,7 @@
         <h3>Windows <span class="tag" hidden>Your system</span></h3>
         <p class="kind">Installer · 6 MB</p>
         <a class="btn go" href="https://github.com/endjneer/accountfence/releases/download/v0.8.1/AccountFence-0.8.1-Setup.exe">Download <span class="vh">Windows: </span><span class="mono">AccountFence-0.8.1-Setup.exe</span></a>
-        <p>Run the installer. It is not signed, so SmartScreen shows a warning. File protection is weaker on Windows: <a href="#limits">read the limits</a> first.</p>
+        <p>Run the installer. It is not signed, so SmartScreen shows a warning. Claude Code must be version 2.1.295 or later. File protection is weaker on Windows: <a href="#limits">read the limits</a> first.</p>
       </div>
       <div class="plat" data-os="linux">
         <h3>Ubuntu, Debian, WSL <span class="tag" hidden>Your system</span></h3>
@@ -202,7 +202,7 @@
         <pre><code>./install.sh</code></pre><p>Install <code>bubblewrap</code>, extract the archive and run the script.</p>
       </div>
     </div>
-    <p class="more"><a href="https://github.com/endjneer/accountfence/releases">All versions</a> · <a href="https://github.com/endjneer/accountfence/releases/download/v0.8.1/SHA256SUMS.txt">Checksums (SHA256SUMS.txt)</a> · <a href="https://github.com/endjneer/accountfence">Source code on GitHub</a></p>
+    <p class="more"><a href="https://github.com/endjneer/accountfence/releases">All versions</a> · <a href="https://github.com/endjneer/accountfence/releases/download/v0.8.1/SHA256SUMS.txt">Checksums (SHA256SUMS.txt)</a> · <a href="https://github.com/endjneer/accountfence/blob/main/SECURITY.md">How to check a download</a> · <a href="https://github.com/endjneer/accountfence">Source code on GitHub</a></p>
   </div>
 </section>
 
@@ -219,10 +219,13 @@
     <ul class="know">
       <li><b>Start Claude from AccountFence.</b> Plain <code>claude</code> and the Claude desktop app bypass it and see everything.</li>
       <li><b>Folders you have not assigned are visible to every account,</b> including <code>/tmp</code> and, on WSL, the <code>C:</code> drive.</li>
+      <li><b>On WSL keep the projects in the Linux home.</b> The Windows programs that Claude starts from there, such as <code>powershell.exe</code>, run outside the fence.</li>
       <li><b>SSH keys and git configuration are shared.</b> <code>gh</code> is separate only if you choose so.</li>
+      <li><b>An API key or a provider in the settings of a project has no effect on Claude,</b> which always uses the login of the account. The settings of a company win over AccountFence and can switch its checks off: <code>accountfence check</code> tells you.</li>
       <li><b>Removing an account deletes nothing,</b> but its folders are no longer hidden from the others.</li>
+      <li><b>If you move a project folder, choose it again with Edit.</b> Under its new name the other accounts can see it until you do. The window tells you when a folder is not where it was.</li>
       <li><b><code>sudo</code> does not work inside Claude on Linux,</b> and may not on macOS. Use your own terminal.</li>
-      <li><b>On macOS, tools that create their own sandbox fail inside Claude</b> (<code>/sandbox</code>, Homebrew from source, <code>xcodebuild</code>). All logins share one Keychain, protected by macOS but not by the sandbox.</li>
+      <li><b>On macOS, tools that create their own sandbox fail inside Claude</b> (<code>/sandbox</code>, Homebrew from source, <code>xcodebuild</code>). All logins share one Keychain, which the sandbox does not separate: a command run by Claude could read the login of another account.</li>
     </ul>
     <p class="need">The full list is in the <a href="https://github.com/endjneer/accountfence#good-to-know">README</a>.</p>
   </div>
@@ -238,6 +241,7 @@
       <details><summary>Can two accounts work at the same time?</summary><p>Yes. Open Claude for a folder of each account and both run side by side.</p></details>
       <details><summary>Can I have more than two accounts?</summary><p>Yes, as many as you like. Each gets a nickname, a colour and its own folders.</p></details>
       <details><summary>Does it change how I open my own files?</summary><p>No. You still open everything as usual; the fence is only for Claude.</p></details>
+      <details><summary>How do I update?</summary><p>Install the new package over the old one: accounts, logins and history stay. AccountFence does not look for new versions by itself: on GitHub press Watch &gt; Custom &gt; Releases to be told.</p></details>
       <details><summary>What happens to my data if I uninstall?</summary><p>Uninstalling does not delete it. The list of accounts is in <code>~/.config/accountfence</code> and logins and history are in <code>~/.local/share/accountfence/profili</code>; on Windows both are under <code>%LOCALAPPDATA%\AccountFence</code>. If you connected VS Code on Linux or macOS, disconnect it before uninstalling.</p></details>
       <details><summary>Is there a command line?</summary><p>Yes. <code>accountfence list</code>, <code>add</code>, <code>login NAME</code>, <code>open NAME</code>, <code>remove NAME</code>, <code>vscode connect</code> and <code>check</code>, which checks that the accounts are separated.</p></details>
       <details><summary>Is this made by Anthropic?</summary><p>No. AccountFence is an independent project, not affiliated with or endorsed by Anthropic. "Claude" is a trademark of Anthropic.</p></details>

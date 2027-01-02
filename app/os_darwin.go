@@ -9,7 +9,12 @@ import (
 
 func hideWindow(*exec.Cmd) {}
 
+func attachConsole() {}
+
 func linkFolder(actual, link string) error { return os.Symlink(actual, link) }
+
+// useShellPath: the terminal of macOS runs everything through the user's shell already.
+func useShellPath() {}
 
 // openTerminal goes through a .command file: it opens in the terminal chosen by the user, without
 // asking for permission to control other apps.
@@ -24,7 +29,7 @@ func openTerminal(args ...string) error {
 	}
 	line := "exec"
 	for _, x := range append([]string{exe, "--pause"}, args...) {
-		line += " '" + strings.ReplaceAll(x, "'", `'\''`) + "'"
+		line += " " + quote(x)
 	}
 	f := filepath.Join(a.Conf, "launch", reNonSlug.ReplaceAllString(strings.Join(args, "-"), "-")+".command")
 	if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {

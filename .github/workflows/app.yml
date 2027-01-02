@@ -1,4 +1,5 @@
 # Checks of the app on real machines. Minutes on macOS cost 10 times as much.
+# The actions are named by commit, which nobody can move like a tag; Dependabot proposes the new ones.
 name: Checks
 on:
   workflow_dispatch:
@@ -22,18 +23,23 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version: stable, cache: false }
       - name: Format
         run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - name: go vet for the three systems
         run: for s in linux darwin windows; do GOOS=$s go vet . || exit 1; done
       - name: Tests with the race detector
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap && go test -race .
+        # Ubuntu lets only the programs with an AppArmor profile create a sandbox, and the tests have none.
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+          go test -race .
       - name: Fuzz the settings.json editor
         run: go test -run '^$' -fuzz FuzzSetKey -fuzztime 20s .
-      - uses: golangci/golangci-lint-action@v8
+      - uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8.0.0
         with: { version: v2.14, working-directory: app }
 
   app:
@@ -49,20 +55,32 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: { go-version: stable, cache: false }
       - run: npm install -g @anthropic-ai/claude-code
       - name: Packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq nsis bubblewrap
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
           app/build.sh && sudo apt-get install -y ./app/dist/*_amd64.deb
       - run: go test -v .
         working-directory: app
       - name: End to end on Linux
         if: runner.os == 'Linux'
-        run: bash app/packaging/e2e.sh accountfence accountfence-vscode
+        run: |
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=1 # as users have it
+          bash app/packaging/e2e.sh accountfence accountfence-vscode
+      - name: End to end with the bubblewrap profile of the newer Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq apparmor-profiles
+          sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+          bwrap --dev-bind / / cat /proc/self/attr/current | grep unpriv_bwrap
+          mkdir "$RUNNER_TEMP/home" && HOME="$RUNNER_TEMP/home" bash app/packaging/e2e.sh accountfence accountfence-vscode
       - name: End to end on macOS
         if: runner.os == 'macOS'
         run: |
@@ -84,7 +102,7 @@ jobs:
       - name: Window and menu bar icon on macOS
         if: runner.os == 'macOS'
         run: bash app/packaging/e2e-mac-window.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: runner.os == 'macOS'
         with: { name: mac, path: "app/dist/*", retention-days: 7 }
       - name: End to end on Windows
@@ -93,3 +111,16 @@ jobs:
           cd app && mkdir w
           go build -o w/accountfence.exe . && cp w/accountfence.exe w/accountfence-vscode.exe
           bash packaging/e2e.sh "$PWD/w/accountfence.exe" "$PWD/w/accountfence-vscode.exe"
+
+  setup:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
+    runs-on: windows-2022 # the newer ones come without NSIS
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version: stable, cache: false }
+      - name: Install, update and uninstall on Windows
+        shell: bash
+        run: bash app/packaging/e2e-setup.sh
