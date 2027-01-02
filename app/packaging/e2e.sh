@@ -33,7 +33,7 @@ contains "status line, old command" "$(ACCOUNTFENCE_ID=work "$P" stato)" "work@e
 contains "Claude cannot remove an account" "$(ACCOUNTFENCE_ID=work "$P" remove home 2>&1)" "not for Claude"
 # The key of another account in the settings of the project: with it Claude would not ask for the login.
 mkdir -p .claude; echo '{"env":{"ANTHROPIC_API_KEY":"sk-ant-api03-x"}}' > .claude/settings.json
-contains "a key in the project is ignored" "$("$P" open work -p hello </dev/null 2>&1 | tr -d '\r\n')" "ANTHROPIC_API_KEY, found in the settings of this folder or of the account: this session uses work@example.com.Not logged in"
+contains "a key in the project is ignored" "$("$P" open work -p hello </dev/null 2>&1 | tr -d '\r\n')" "ANTHROPIC_API_KEY, found in its settings: this session uses work@example.com.Not logged in"
 echo '{"oauthAccount":{"emailAddress":"other@example.com"}}' > "$data/work/.claude.json"
 contains "wrong account stopped" "$("$P" open work -p hello </dev/null 2>&1)" "signed in as other@example.com"
 # The guard inside Claude, skipping the check at start. The project tries to switch it off.
@@ -58,6 +58,7 @@ echo > ready; until [ -e go ]; do sleep .1; done
 } > seen 2>/dev/null; echo end >> seen
 { echo 'console.log("node works")' > "$CLAUDE_CONFIG_DIR/x.js"; node "$CLAUDE_CONFIG_DIR/x.js"
   git init -q r && git -C r -c user.name=x -c user.email=x@example.com commit -qm x --allow-empty
+  git -C "$CLAUDE_CONFIG_DIR" config x.y # it looks at the folders above too: it must not complain about them
   git clone -q r "$CLAUDE_CONFIG_DIR/r" && echo git works; ps -p $$ >/dev/null && echo ps works
 } > tools 2>&1; echo > finished
 while :; do sleep .1; done

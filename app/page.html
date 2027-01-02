@@ -62,7 +62,7 @@
   .plot h2 { font-size:clamp(1.9rem, 1.4rem + 1.6vw, 2.5rem); line-height:1.05; font-weight:850; letter-spacing:-.04em; }
   .plot .muted { color:inherit; margin-top:4px; }
   .plot .state { display:flex; align-items:center; align-self:flex-start; gap:7px; margin:18px 0 0; padding:3px 12px 3px 10px; border-radius:99px; color:inherit; background:color-mix(in srgb, var(--ink) 16%, transparent); }
-  .plot .gone { padding:10px 16px 11px 14px; border-radius:16px; gap:10px; }
+  .plot .gone { padding:10px 16px 11px 14px; border-radius:16px; gap:10px; overflow-wrap:anywhere; }
   .state::before { content:""; width:8px; height:8px; flex:none; border-radius:50%; background:currentColor; }
   .state.bad::before { background:none; box-shadow:inset 0 0 0 2px currentColor; }
   .plot .menu summary { background:color-mix(in srgb, var(--ink) 16%, transparent); }
@@ -248,10 +248,11 @@
 
 <script nonce="{{nonce}}">
 // The token in the address works once: it is traded for the code sent with every request.
-// The code stays with this page of the tab's history, so it can be reloaded. The browser's storage would
-// not do: it fails for those who do not let sites save data.
+// The code stays with this page of the tab's history, so it can be reloaded, and with the tab, for when the
+// address is typed again. The second fails for those who do not let sites save data.
 const kept = history.state || {};
 let code = kept.code || "";
+try { code ||= sessionStorage.getItem("code") || ""; } catch {}
 async function enter() {
   const t = new URLSearchParams(location.search).get("t");
   try {
@@ -260,6 +261,7 @@ async function enter() {
       if (r.ok) code = (await r.json()).code;
     }
     history.replaceState({ code }, "", "/");
+    sessionStorage.setItem("code", code);
   } catch {}
 }
 // Texts are in English and are the keys of the Italian translation; {0} is the variable part.
@@ -392,7 +394,11 @@ function el(tag, props, ...children) {
   e.append(...children);
   return e;
 }
-function warn(text) { $("warning").textContent = text || ""; $("warning").hidden = !text; }
+function warn(text) {
+  const w = $("warning");
+  if (w.textContent !== (text || "")) w.textContent = text || ""; // written again, screen readers would read it again
+  w.hidden = !text;
+}
 // What answers the last thing the user did stays until they do another one, or something changes: the
 // page refreshes by itself and would wipe it before it is read.
 let said = "";
@@ -723,7 +729,7 @@ $("edit-form").onsubmit = async ev => {
     $("editor").close();
     show(d);
     sayCreated(d.created);
-  } catch (e) { $("error").textContent = e.message; }
+  } catch (e) { $("error").textContent = e.message; run("profiles"); } // Edit again must find what has changed
 };
 const root = document.documentElement;
 // The Mac app also looks after what a page cannot do: title bar colour, opening at login, quitting.

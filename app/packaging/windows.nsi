@@ -30,6 +30,14 @@ AllowSkipFiles off
   Delete $0
 !macroend
 
+; Goes to busy if the program is running.
+!macro Closed NAME
+  ClearErrors
+  FileOpen $0 "$INSTDIR\${NAME}" a
+  IfErrors busy
+  FileClose $0
+!macroend
+
 Section
   SetOutPath "$INSTDIR"
   Delete "$INSTDIR\ns*.tmp"
@@ -49,14 +57,15 @@ SectionEnd
 Section Uninstall
   ; With Claude open it would stop halfway: this is asked before anything is removed.
   check:
-  ClearErrors
-  FileOpen $0 "$INSTDIR\accountfence.exe" a
-  IfErrors 0 closed
+  !insertmacro Closed AccountFenceApp.exe
+  !insertmacro Closed accountfence.exe
+  !insertmacro Closed accountfence-vscode.exe
+  Goto closed
+  busy:
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(InUse)" /SD IDCANCEL IDRETRY check
     SetErrorLevel 2
     Quit
   closed:
-  FileClose $0
   ; VS Code must not stay tied to a program that is gone.
   ExecWait '"$INSTDIR\accountfence.exe" vscode disconnect' $0
   StrCmp $0 0 +2

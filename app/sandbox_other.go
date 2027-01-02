@@ -11,6 +11,9 @@ import (
 // otherViews: only Linux shows the same files in more than one place.
 func otherViews([]string) []string { return nil }
 
+// ask looks at a path, however long it takes.
+func ask(path string) { _, _ = os.Stat(path) }
+
 // sshFiles: only in the Linux sandbox the files of root look like somebody else's.
 func sshFiles(_, _ string) map[string]string { return nil }
 

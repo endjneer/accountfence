@@ -28,8 +28,16 @@ mkdir -p "$(dirname "$code")"; echo '{"a": 1}' > "$code"
 "$I/accountfence.exe" vscode connect >/dev/null; is "VS Code connected" "$(grep -c accountfence-vscode "$code")" 1
 open_all
 "$w/Setup-2.0.0.exe" /S; is "update with the programs open" "$? $(installed)" "0 2.0.0"
-close_all; open_all
-uninstall; is "with the programs open nothing is removed" "$? $(installed) $(grep -c accountfence-vscode "$code")" "2 2.0.0 1"
 close_all
+for f in accountfence AccountFenceApp accountfence-vscode; do # only one is open: nothing is removed
+  case $f in # the last one lives as long as a session of VS Code: here it is enough to hold its file
+    *-vscode) powershell -NoProfile -Command "\$f = [IO.File]::Open('$I/$f.exe', 'Open', 'Read', 'Read'); Start-Sleep 30" & ;;
+    *) "$I/$f.exe" window --no-browser >/dev/null 2>&1 & ;;
+  esac
+  pid=$!
+  for _ in $(seq 60); do (: >> "$I/$f.exe") 2>/dev/null || break; sleep .5; done # until nobody else can write in it
+  uninstall; is "nothing is removed with $f open" "$? $(installed) $(grep -c accountfence-vscode "$code")" "2 2.0.0 1"
+  close_all; kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+done
 uninstall; is "uninstall" "$? $(ls "$I" | tr '\n' ' ')$(tr -d ' \r\n' < "$code")" '0 uninstall.exe {"a":1}'
 exit $failed

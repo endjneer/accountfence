@@ -36,6 +36,12 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(run(c, func() []string { return a.covered(r, r.Profiles[0]) }))
 	}
+	// A key in the terminal of whoever runs the tests would stop every message.
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); isAccountVar(name) {
+			os.Unsetenv(name)
+		}
+	}
 	os.Exit(m.Run())
 }
 
@@ -46,14 +52,26 @@ type seen struct {
 }
 
 // fakeClaude does what matters here of the real one: the variables of the settings win over the others, a
-// message leaves only if no hook ends with 2, and a value of the wrong type cancels all the settings.
+// message leaves only if no hook ends with 2, and a value of the wrong type cancels all the settings. It is the
+// one of a company that forbids the keys: with a key it ends before the hooks.
 func fakeClaude(args []string) {
 	if slices.Contains(args, "--version") {
 		fmt.Println("2.1.358 (Claude Code)")
 		os.Exit(0)
 	}
 	if strings.Join(args, " ") == "auth status" {
-		os.Exit(1)
+		email := os.Getenv("TEST_EMAIL")
+		if email == "" {
+			os.Exit(1)
+		}
+		// As the scripts of some companies do, it leaves behind a program that holds the output.
+		c := exec.Command("sleep", "20")
+		c.Stdout = os.Stdout
+		if err := c.Start(); err != nil {
+			panic(err)
+		}
+		fmt.Printf(`{"email":%q}`, email)
+		os.Exit(0)
 	}
 	var s struct {
 		Env   map[string]string
@@ -86,6 +104,9 @@ func fakeClaude(args []string) {
 	if err := os.WriteFile(filepath.Join(cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(home, ".claude")), "seen.json"), b, 0o600); err != nil {
 		panic(err)
 	}
+	if os.Getenv("ANTHROPIC_API_KEY") != "" {
+		os.Exit(1)
+	}
 	if os.Getenv("TEST_WITHOUT_HOOKS") == "" {
 		for _, e := range s.Hooks["UserPromptSubmit"] {
 			for _, h := range e.Hooks {
@@ -101,6 +122,21 @@ func fakeClaude(args []string) {
 		}
 	}
 	os.Exit(0)
+}
+
+// printed gives what f writes on a file such as os.Stderr.
+func printed(t *testing.T, file **os.File, f func()) string {
+	t.Helper()
+	w, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	defer func(before *os.File) { *file = before }(*file)
+	*file = w
+	f()
+	b, _ := os.ReadFile(w.Name())
+	return string(b)
 }
 
 // realEnv is like fakeEnv, but also for the programs started from here, which find the fake Claude.

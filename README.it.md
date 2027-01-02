@@ -68,7 +68,8 @@ che un file scaricato sia autentico è scritto in [SECURITY.md](SECURITY.md) (in
 
 **Dal `.tar.gz` al `.deb`:** cancella prima la vecchia copia, altrimenti continua ad aprirsi quella:
 `rm ~/.local/bin/accountfence ~/.local/bin/accountfence-vscode ~/.local/share/applications/accountfence.desktop`.
-Poi ricollega VS Code.
+Poi ricollega VS Code. **Su Mac, dal `.tar.gz` al `.dmg`:** cancella prima `~/Applications/AccountFence.app`, poi
+rilancia il comando per il terminale e ricollega VS Code.
 
 ## Uso
 
@@ -112,7 +113,7 @@ aperto almeno una volta una cartella di WSL in VS Code.
 - **Prima di disinstallare su Linux o Mac** scollega VS Code, altrimenti l'estensione non trova più il
   programma. Su Windows lo fa la disinstallazione.
 
-L'app cambia una sola riga di `settings.json`; accanto resta il file com'era prima dell'ultima modifica, come
+L'app cambia una sola riga di `settings.json`; accanto resta il file com'era prima del collegamento, come
 `.bak-accountfence`.
 
 ## Da terminale
@@ -123,7 +124,8 @@ conversazione Claude scrive la riga per riaprirla: `accountfence --resume ID`. N
 `accountfence`.
 
 Su Windows il comando non è nel PATH. In PowerShell scrivi
-`& "$env:LOCALAPPDATA\Programs\AccountFence\accountfence.exe"` al posto di `accountfence`.
+`& "$env:LOCALAPPDATA\Programs\AccountFence\accountfence.exe"` al posto di `accountfence`. Dove il comando non è
+nel PATH, la riga che Claude scrive quando lo chiudi comincia con `claude`: prendi da lì solo l'ID.
 
 ## Da sapere
 
@@ -136,7 +138,10 @@ Su Windows il comando non è nel PATH. In PowerShell scrivi
 - **Chiavi SSH e configurazione di git** sono in comune. `gh` è separato solo se lo scegli.
 - **Chiavi e fornitori nelle impostazioni di un progetto** (`ANTHROPIC_API_KEY`, `apiKeyHelper`, Bedrock e
   simili) non hanno effetto su Claude, che usa sempre il login dell'account; i comandi che lancia li trovano
-  ancora. Se la tua azienda raggiunge Claude da un suo server, scrivilo nelle impostazioni dell'account.
+  ancora, i server MCP e gli hook no. Se la tua azienda raggiunge Claude da un suo server, scrivilo nelle
+  impostazioni dell'account. Un server che vuole una chiave sua non funziona con AccountFence.
+- **I controlli a ogni messaggio** sono hook: `disableAllHooks` non ha effetto, e la riga di stato è quella di
+  AccountFence. `--safe-mode` e `--bare` li saltano: su Mac e Linux il recinto resta, su Windows sono rifiutati.
 - **Le impostazioni di un'azienda** vincono su AccountFence e possono spegnere i suoi controlli:
   `accountfence verifica` te lo dice.
 - **Ogni account ha bisogno di una sua email.** Se la stessa email è in due organizzazioni, per esempio la tua
@@ -151,7 +156,8 @@ Su Windows il comando non è nel PATH. In PowerShell scrivi
   volta che lo apri.
 - **Le sessioni in background** (`/background`, `claude agents`) sono spente su Mac, Linux e WSL: andrebbero
   avanti fuori dal recinto, o dentro uno vecchio. Per averle lo stesso imposta
-  `CLAUDE_CODE_DISABLE_AGENT_VIEW=0`: quando il recinto non tiene più vengono bloccate.
+  `CLAUDE_CODE_DISABLE_AGENT_VIEW=0`, nel terminale o nelle impostazioni dell'account: quando il recinto non tiene
+  più vengono bloccate.
 - **Togliere un profilo** non cancella nulla, ma le sue cartelle non sono più nascoste agli altri. Se lo
   aggiungi di nuovo con la stessa email ritrova login e cronologia.
 - **`sudo` e i programmi installati come snap** su Linux non funzionano dentro Claude: lancia quei comandi dal
@@ -176,8 +182,8 @@ l'autorizzazione (`/etc/apparmor.d/accountfence`); l'archivio `.tar.gz` no, quin
 | Login e cronologia | `~/.local/share/accountfence/profili` | `%LOCALAPPDATA%\AccountFence\profili` |
 
 La disinstallazione non li cancella. Accanto all'elenco, `profili.json`, c'è una copia, `profili.json.bak`. Su
-Linux e Mac ci sono anche i file temporanei di Claude (risultati dei comandi, immagini incollate), cancellati
-dopo un mese.
+Linux e Mac con la cronologia ci sono anche i file temporanei di Claude (risultati dei comandi, immagini
+incollate), cancellati dopo un mese; quelli dell'account che usa `~/.claude` restano in `/tmp`.
 
 Nulla viene inviato altrove: la finestra è una pagina servita solo su `127.0.0.1`, protetta da un codice
 casuale; chiusa la pagina, il programma termina.

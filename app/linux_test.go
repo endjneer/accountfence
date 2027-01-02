@@ -5,8 +5,10 @@ package main
 import (
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -125,6 +127,10 @@ func TestWithSudo(t *testing.T) {
 		if !withSudo(d) {
 			t.Error("the home of another user is accepted")
 		}
+		t.Setenv("HOME", d)
+		if _, err := newEnvironment(); err == nil {
+			t.Error("files of root in the home of another user")
+		}
 	}
 }
 
@@ -151,13 +157,94 @@ func TestShellPath(t *testing.T) {
 	t.Setenv("PATH", "/usr/bin:/bin")
 	for text, expected := range map[string]string{
 		"echo hello; PATH=/x/node:$PATH; trap 'echo bye' EXIT": "/x/node:/usr/bin:/bin",
-		"exec false": "/usr/bin:/bin",
+		"exec false":           "/usr/bin:/bin",
+		"PATH='[/x /usr/bin]'": "/usr/bin:/bin", // as nushell writes it
 	} {
 		os.Setenv("PATH", "/usr/bin:/bin")
 		write(t, filepath.Join(home, ".bashrc"), text)
 		if useShellPath(); os.Getenv("PATH") != expected {
 			t.Errorf("%s: PATH is %s", text, os.Getenv("PATH"))
 		}
+	}
+}
+
+// On a full disk settings.json stays as it was. The limit on the size of a file stands in for it: there is room
+// for the copy, not for the line to add.
+func TestDiskFull(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "settings.json")
+	before := `{"a": 1}`
+	write(t, f, before)
+	var old syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &old); err != nil {
+		t.Skip(err)
+	}
+	signal.Ignore(syscall.SIGXFSZ)
+	defer signal.Reset(syscall.SIGXFSZ)
+	_ = syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: uint64(len(before)) + 1, Max: old.Max})
+	_, err := connectEditor(f, "/x/"+vscodeName)
+	_ = syscall.Setrlimit(syscall.RLIMIT_FSIZE, &old)
+	if b, _ := os.ReadFile(f); err == nil || string(b) != before {
+		t.Errorf("%v: %s", err, b)
+	}
+}
+
+// A request to close that arrives before Claude does must not get lost. The sandbox is kept from starting it by
+// a full pipe, where it cannot write that it is ready.
+func TestClosedWhileOpening(t *testing.T) {
+	t.Parallel()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	w.SetWriteDeadline(time.Now().Add(200 * time.Millisecond))
+	for err == nil {
+		_, err = w.Write(make([]byte, 4096))
+	}
+	c := exec.Command(os.Args[0], "--inside", "sleep", "20")
+	c.Env = append(os.Environ(), readyVar+"=1")
+	c.ExtraFiles = []*os.File{w} // waits for room from now on
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	stop := time.AfterFunc(5*time.Second, func() { c.Process.Kill() })
+	time.Sleep(500 * time.Millisecond)
+	c.Process.Signal(syscall.SIGTERM)
+	if c.Wait(); !stop.Stop() || c.ProcessState.ExitCode() != 1 {
+		t.Error("it does not close:", c.ProcessState)
+	}
+}
+
+// What stands in place of a hidden folder is outside the home, where the programs that make copies would
+// complain about it, if there is such a place. Nobody can open it, and no session starts without it.
+func TestEmptyFolder(t *testing.T) {
+	needSandbox(t)
+	a := fakeEnv(t)
+	one, two := create(t, a, "uno", "~/a"), create(t, a, "due", "~/b")
+	write(t, filepath.Join(two.Folders[0], "f"), "S")
+	run := t.TempDir()
+	for dir, want := range map[string]string{run: filepath.Join(run, "accountfence-hidden"), "": filepath.Join(a.Conf, "hidden"), "/nowhere": filepath.Join(a.Conf, "hidden")} {
+		os.Remove(filepath.Join(a.Conf, "hidden"))
+		t.Setenv("XDG_RUNTIME_DIR", dir)
+		if s := inProfile(t, a, one, "ls '"+two.Folders[0]+"' 2>/dev/null; echo ok"); s != "ok\n" && os.Getuid() != 0 {
+			t.Errorf("%q: %q", dir, s)
+		}
+		if i, err := os.Stat(want); err != nil || i.Mode().Perm() != 0 {
+			t.Errorf("%q: %v", dir, err)
+		}
+	}
+}
+
+// The logs of the servers that cannot be made are not worth a session: nobody else can make them either.
+func TestCacheReadOnly(t *testing.T) {
+	needSandbox(t)
+	a := fakeEnv(t)
+	cache := filepath.Join(a.Home, "cache")
+	write(t, cache, "") // a file, where the folder should be
+	t.Setenv("XDG_CACHE_HOME", cache)
+	if s := inProfile(t, a, create(t, a, "uno", "~/a"), "echo ok"); s != "ok\n" {
+		t.Error(s)
 	}
 }
 

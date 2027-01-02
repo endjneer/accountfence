@@ -48,7 +48,8 @@ Priority: optional
 Description: Several Claude Code accounts on one computer, kept apart
  Each profile has its own login, history and folders, hidden from the others.
 END
-  dpkg-deb --root-owner-group -b "$d" "dist/accountfence_${V}_$arch.deb" >/dev/null
+  # Compressed with xz: the dpkg of Debian 11 cannot open what the one of Ubuntu writes by itself.
+  dpkg-deb --root-owner-group -Zxz -b "$d" "dist/accountfence_${V}_$arch.deb" >/dev/null
 done
 
 w="$work/win"

@@ -89,8 +89,9 @@ func TestIDNotReused(t *testing.T) {
 	if err := a.remove(p.ID); err != nil {
 		t.Fatal(err)
 	}
-	if q := create(t, a, "Uno Due", "~/x"); q.ID == p.ID {
-		t.Error("a new profile would inherit the login and history of the removed one")
+	q, err := a.setProfile(Profile{Name: "Uno Due", Email: "altro@b.it", Folders: []string{"~/x"}})
+	if err != nil || q.ID == p.ID {
+		t.Error("a new profile would inherit the login and history of the removed one", err)
 	}
 }
 
@@ -684,6 +685,60 @@ func TestSameAccountAgain(t *testing.T) {
 	}
 }
 
+// After a wrong /login the folder of an account holds the login of another one, which must not get what is in
+// there. The first versions did not write whose a folder was, and could leave more than one.
+func TestWrongLoginThenRemoved(t *testing.T) {
+	a := fakeEnv(t)
+	p := create(t, a, "uno", "~/x")
+	write(t, a.accountFile(p), `{"oauthAccount":{"emailAddress":"due@esempio.it"}}`)
+	a.remove(p.ID)
+	if q := create(t, a, "due", "~/y"); q.ID == p.ID {
+		t.Error("the conversations of an account went to the one of the last login")
+	}
+	if q := create(t, a, "uno", "~/x"); q.ID != p.ID {
+		t.Error("history lost", q.ID)
+	}
+	for id, days := range map[string]int{"old-1": 3, "old-2": 1, "old-3": 2} {
+		write(t, a.accountFile(Profile{ID: id}), `{"oauthAccount":{"emailAddress":"tre@esempio.it"}}`)
+		when := time.Now().AddDate(0, 0, -days)
+		os.Chtimes(a.configDir(Profile{ID: id}), when, when)
+	}
+	if q := create(t, a, "tre", "~/z"); q.ID != "old-2" {
+		t.Error("not the folder used last:", q.ID)
+	}
+}
+
+// Someone else on this computer can put a link where Claude keeps the temporary files: hiding where it leads
+// would hide the folders of this account.
+func TestTempLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no sandbox")
+	}
+	d := fmt.Sprintf("/tmp/claude-%d", os.Getuid())
+	if _, err := os.Lstat(d); err == nil {
+		t.Skip("in use")
+	}
+	h, err := os.MkdirTemp("/tmp", "af")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(h)
+	t.Setenv("CLAUDE_CODE_TMPDIR", "")
+	a := Environment{h, filepath.Join(h, "c"), filepath.Join(h, "d", "p")}
+	p := create(t, a, "uno", "~/a")
+	r, _ := a.load()
+	if !slices.Contains(a.hidden(r, p), d) {
+		t.Fatal("the temporary files of the other accounts are in view")
+	}
+	if err := os.Symlink(p.Folders[0], d); err != nil {
+		t.Skip(err)
+	}
+	defer os.Remove(d)
+	if slices.Contains(a.hidden(r, p), d) {
+		t.Error("the link is followed")
+	}
+}
+
 // A project on a disk that is not connected stays where it is, and is not created again empty.
 func TestFolderAway(t *testing.T) {
 	a := fakeEnv(t)
@@ -699,6 +754,19 @@ func TestFolderAway(t *testing.T) {
 	}
 	if v := q.missing(); !slices.Equal(v, p.Folders) {
 		t.Error(v)
+	}
+	// One that keeps waiting whoever looks at it must not hold the list of accounts.
+	silent := filepath.Join(a.Home, "silent")
+	for _, f := range []string{p.Folders[0], silent} {
+		questions.Store(f, &question{time.Now().Add(-patience), make(chan struct{})})
+		defer questions.Delete(f)
+	}
+	p.Name = "uno"
+	if _, err := a.setProfile(p); err != nil {
+		t.Error("cannot change an account whose disk does not answer:", err)
+	}
+	if _, err := a.setProfile(Profile{Name: "due", Email: "due@b.it", Folders: []string{silent}}); err == nil {
+		t.Error("added without looking at it")
 	}
 }
 

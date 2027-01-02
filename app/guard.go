@@ -54,7 +54,10 @@ func (a Environment) guard(sandbox bool) error {
 		return err
 	}
 	dir, _ := os.Getwd() // it can have been deleted
-	found := a.overrides(p, cmp.Or(os.Getenv("CLAUDE_PROJECT_DIR"), dir))
+	// After /cd Claude follows the settings of the new folder, which is not that of the session.
+	found := append(a.overrides(p, cmp.Or(os.Getenv("CLAUDE_PROJECT_DIR"), dir), choices{}), a.overrides(p, dir, choices{})...)
+	slices.Sort(found)
+	found = slices.Compact(found)
 	// What the settings choose arrives here with the environment of Claude. Those that were there when the
 	// session was opened have no effect: here come a file changed later and the rules of a company.
 	for _, kv := range os.Environ() {
@@ -63,8 +66,9 @@ func (a Environment) guard(sandbox bool) error {
 			return errf("%s, in the settings of this folder, of the account or of your company, would make Claude use another account. Open the session again from AccountFence or, if that is not enough, take it out of the settings", name)
 		}
 	}
-	// When a session starts Claude reads from this file what to prepare for the commands it runs.
-	if f := os.Getenv("CLAUDE_ENV_FILE"); f != "" {
+	// When a session starts Claude reads from this file what to prepare for the commands it runs. The user can
+	// have one with this name, good for every account: it is not ours to write in.
+	if f := os.Getenv("CLAUDE_ENV_FILE"); strings.Contains(filepath.ToSlash(f), "/session-env/") {
 		if err := a.prepare(f, p, found); err != nil {
 			return err
 		}
@@ -108,7 +112,8 @@ func (a Environment) prepare(file string, p Profile, variables []string) error {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return err
 		}
-		lines = "unset TMUX TMUX_PANE\nexport TMUX_TMPDIR=" + quote(d) + "\n"
+		// Without its folder, which can be deleted as an old temporary file, tmux would go back to that of the user.
+		lines = "unset TMUX TMUX_PANE\nexport TMUX_TMPDIR=" + quote(d) + "\n[ -d \"$TMUX_TMPDIR\" ] || mkdir -p \"$TMUX_TMPDIR\"\n"
 	}
 	for _, kv := range variables {
 		if name, value, _ := strings.Cut(kv, "="); isAccountVar(name) && !reOurs.MatchString(name) {

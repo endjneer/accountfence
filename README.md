@@ -70,7 +70,8 @@ that a download is genuine is in [SECURITY.md](SECURITY.md).
 
 **From the `.tar.gz` to the `.deb`**, delete the old copy first, or it will keep opening instead of the new one:
 `rm ~/.local/bin/accountfence ~/.local/bin/accountfence-vscode ~/.local/share/applications/accountfence.desktop`.
-Then connect VS Code again.
+Then connect VS Code again. **On a Mac, from the `.tar.gz` to the `.dmg`**, delete
+`~/Applications/AccountFence.app` first; then run the command for the terminal again and connect VS Code again.
 
 ## Use
 
@@ -114,7 +115,7 @@ VS Code at least once.
 - **Before uninstalling on Linux or macOS**, disconnect VS Code (**Disconnect**), or the extension will not
   find the program. On Windows the uninstaller does it.
 
-Only one line of `settings.json` changes; the file as it was before the last change is kept next to it as
+Only one line of `settings.json` changes; the file as it was before connecting is kept next to it as
 `.bak-accountfence`.
 
 ## Command line
@@ -133,8 +134,9 @@ Only one line of `settings.json` changes; the file as it was before the last cha
 | `accountfence check` | check that the accounts are separated |
 
 On Windows the command is not in the PATH. In PowerShell write
-`& "$env:LOCALAPPDATA\Programs\AccountFence\accountfence.exe"` in place of `accountfence`. Never put `sudo`
-before it.
+`& "$env:LOCALAPPDATA\Programs\AccountFence\accountfence.exe"` in place of `accountfence`. Where the command is not
+in the PATH, the line that Claude prints when you close it begins with `claude`: take only the ID from it. Never
+put `sudo` before `accountfence`.
 
 ## Good to know
 
@@ -146,7 +148,10 @@ before it.
 - **SSH keys and git configuration** are shared. `gh` is separate only if you choose so.
 - **Keys and providers in the settings of a project** (`ANTHROPIC_API_KEY`, `apiKeyHelper`, Bedrock and the
   like) have no effect on Claude, which always uses the login of the account; the commands it runs still find
-  them. If your company reaches Claude through a server of its own, say so in the settings of the account.
+  them, MCP servers and hooks do not. If your company reaches Claude through a server of its own, say so in the
+  settings of the account. A server that wants a key of its own does not work with AccountFence.
+- **The checks at every message** are hooks: `disableAllHooks` has no effect, and the status line is the one of
+  AccountFence. `--safe-mode` and `--bare` skip them: on macOS and Linux the fence stays, on Windows they are refused.
 - **The settings of a company** win over AccountFence and can switch its checks off: `accountfence check` tells you.
 - **Each account needs its own email.** If one email belongs to two organizations, such as yours and your
   company's, AccountFence remembers the one you signed in to and stops Claude when it changes. For a Claude
@@ -158,8 +163,8 @@ before it.
 - **Agent teams** stay in one window: separate tmux or iTerm2 panes would be outside the fence. For the same
   reason Claude does not see your tmux sessions, but has a tmux of its own, a new one each time it is opened.
 - **Background sessions** (`/background`, `claude agents`) are off on macOS, Linux and WSL: they would go on
-  outside the fence, or inside an old one. To have them anyway set `CLAUDE_CODE_DISABLE_AGENT_VIEW=0`: when
-  the fence no longer holds they are blocked.
+  outside the fence, or inside an old one. To have them anyway set `CLAUDE_CODE_DISABLE_AGENT_VIEW=0`, in the
+  terminal or in the settings of the account: when the fence no longer holds they are blocked.
 - **Removing an account** deletes nothing, but its folders are no longer hidden from the others. Added again
   with the same email, it finds its login and history.
 - **`sudo` and the programs installed as snaps** do not work inside Claude on Linux. On macOS `sudo` may not
@@ -178,8 +183,8 @@ before it.
 | Logins and history | `~/.local/share/accountfence/profili` | `%LOCALAPPDATA%\AccountFence\profili` |
 
 Uninstalling does not delete it. Next to the list, `profili.json`, there is a copy, `profili.json.bak`. On
-macOS and Linux Claude's temporary files (output of commands, pasted images) are kept there too, and deleted
-after a month. Nothing is sent anywhere: the window is a page served only on `127.0.0.1`, protected by a
+macOS and Linux Claude's temporary files (output of commands, pasted images) are kept with the history, and
+deleted after a month; those of the account that uses `~/.claude` stay in `/tmp`. Nothing is sent anywhere: the window is a page served only on `127.0.0.1`, protected by a
 random code, and the program ends when you close it.
 
 ## Development

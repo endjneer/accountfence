@@ -2,10 +2,13 @@ package main
 
 import (
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -17,32 +20,81 @@ func (a Environment) probeFile(p Profile, name string) string {
 }
 
 // runsHooks sends Claude a message that the guard must stop. The settings of a company win over ours, and
-// can leave out the hooks that are not its own. Should the message leave, nobody answers at that address.
-// Not all versions of Claude write why a message was stopped: a file tells whether the guard was there.
+// can leave out the hooks that are not its own. Should the message leave, it comes to us: it would bring the
+// login of the account to whoever listens at that address. An invented key would not do: companies can forbid
+// them. Not all versions of Claude write why a message was stopped: a file tells whether the guard was there.
 func (a Environment) runsHooks(r Registry, p Profile, settings string) bool {
 	bin, err := findClaude(a.Home)
 	if err != nil {
 		return false
 	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return false
+	}
+	s := &http.Server{Handler: http.NotFoundHandler(), ReadHeaderTimeout: time.Minute}
+	defer func() { _ = s.Close() }()
+	go func() { _ = s.Serve(l) }()
+	server := "http://" + l.Addr().String()
+	name := strconv.FormatInt(time.Now().UnixNano(), 36)
+	if settings, err = a.quiet(p, settings, name, server); err != nil {
+		return false
+	}
+	defer func() { _ = os.Remove(settings) }()
 	// The hooks, the plugins and the servers of the account have nothing to do with this.
 	c, err := a.command(r, p, []string{bin, "-p", "x", "--setting-sources", "project", "--strict-mcp-config", "--settings", settings})
 	if err != nil {
 		return false
 	}
 	c.Dir = a.configDir(p)
-	name := strconv.FormatInt(time.Now().UnixNano(), 36)
 	f := a.probeFile(p, name)
 	if err := os.WriteFile(f, nil, 0o600); err != nil {
 		return false
 	}
 	defer func() { _ = os.Remove(f) }()
-	c.Env = append(c.Env, probeVar+"="+name, "ANTHROPIC_API_KEY=x", "ANTHROPIC_BASE_URL=http://127.0.0.1:1", "CLAUDE_CODE_MAX_RETRIES=0", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "CLAUDE_CODE_SKIP_PROMPT_HISTORY=1")
+	c.Env = append(c.Env, probeVar+"="+name, "ANTHROPIC_BASE_URL="+server, "NO_PROXY=127.0.0.1", "no_proxy=127.0.0.1", "CLAUDE_CODE_MAX_RETRIES=0", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "CLAUDE_CODE_SKIP_PROMPT_HISTORY=1")
 	c.WaitDelay = time.Second
 	hideWindow(c)
 	stop := time.AfterFunc(time.Minute, func() { _ = c.Process.Kill() })
 	defer stop.Stop()
 	_ = c.Run() // it ends with an error or without, depending on the version
 	return !exists(f)
+}
+
+// quiet copies the settings for runsHooks. The hooks that the user gave with --settings do nothing in there, or
+// they would run once more at every start.
+func (a Environment) quiet(p Profile, settings, name, server string) (string, error) {
+	s, err := readSettings(settings)
+	if err != nil {
+		return "", err
+	}
+	exe, err := executable()
+	if err != nil {
+		return "", err
+	}
+	var visit func(any)
+	visit = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, x := range v {
+				visit(x)
+			}
+		case map[string]any:
+			if c, ok := v["command"].(string); ok && !strings.Contains(c, filepath.ToSlash(exe)) {
+				v["command"] = "exit 0"
+				delete(v, "args")
+			}
+			if _, ok := v["url"].(string); ok {
+				v["url"] = server
+			}
+			for _, x := range v {
+				visit(x)
+			}
+		}
+	}
+	visit(s["hooks"])
+	f := a.probeFile(p, name) + ".json"
+	return f, writeJSON(f, s)
 }
 
 // noChecks is what to say when runsHooks gives false.
@@ -71,6 +123,11 @@ func (a Environment) check() (int, error) {
 			failures++
 		}
 	}
+	if bin, err := findClaude(a.Home); err == nil {
+		if err := checkClaude(bin, nil); err != nil { // it can skip the checks tried below, and "open" refuses it
+			report(false, "", err.Error())
+		}
+	}
 	for _, p := range r.Profiles {
 		fmt.Println(p.Name)
 		if err := a.checkAccount(r, p); err != nil {
@@ -95,11 +152,14 @@ func (a Environment) check() (int, error) {
 			out, err := c.Output()
 			return err == nil && len(out) > 0
 		}
-		if f := p.Folders[0]; exists(f) {
+		if f := p.Folders[0]; responds(f) && exists(f) {
 			c, err := a.command(r, p, []string{"test", "-w", f})
 			report(err == nil && c.Run() == nil, tr("works in %s", f), tr("cannot write in %s", f))
 		}
 		for _, v := range a.hidden(r, p) {
+			if !responds(v) {
+				continue
+			}
 			i, err := os.Stat(v)
 			if err != nil {
 				continue

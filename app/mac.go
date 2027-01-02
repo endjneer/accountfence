@@ -135,7 +135,7 @@ func responds(path string) bool {
 	q := v.(*question)
 	if !asked {
 		go func() {
-			_, _ = os.Stat(path)
+			ask(path)
 			questions.Delete(path)
 			close(q.answered)
 		}()

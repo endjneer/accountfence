@@ -28,8 +28,11 @@ func init() {
 // enter is the first program in the sandbox. It returns only if argv cannot be started.
 func enter(argv []string) error {
 	// bubblewrap ignores Ctrl+C and the close requests (see launch), and what it starts inherits
-	// this. A signal somebody listens to goes back to normal when the next program takes over.
-	signal.Notify(make(chan os.Signal, 1), os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
+	// this. A signal somebody listens to goes back to normal when the next program takes over. Until then a
+	// request to close is for us: Claude would not know about it.
+	asked := make(chan os.Signal, 1)
+	signal.Notify(asked, os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
+	go func() { <-asked; os.Exit(1) }()
 	bin, err := exec.LookPath(argv[0])
 	if err != nil {
 		return err
@@ -146,19 +149,38 @@ func keepHidden(inner *os.Process, hidden func() []string) {
 	}
 }
 
+// mount: point shows what is in the folder root of the disk.
+type mount struct{ disk, root, point, kind string }
+
+func readMounts() (v []mount) {
+	plain := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
+	b, _ := os.ReadFile("/proc/self/mountinfo")
+	for _, line := range strings.Split(string(b), "\n") {
+		place, kind, _ := strings.Cut(line, " - ")
+		if f := strings.Fields(place); len(f) > 4 {
+			v = append(v, mount{f[2], plain.Replace(f[3]), plain.Replace(f[4]), kind})
+		}
+	}
+	return v
+}
+
+// ask looks at a path, however long it takes. What has been asked to a disk kept by a program, such as sshfs,
+// cannot be taken back: until it answers, whoever asked does not even end, and Claude would wait for the hook.
+// There another program asks, which can be left behind.
+func ask(path string) {
+	for _, m := range readMounts() {
+		if strings.HasPrefix(m.kind, "fuse") && inside(path, m.point) {
+			_ = exec.Command("stat", "--", path).Run()
+		}
+	}
+	_, _ = os.Stat(path)
+}
+
 // otherViews lists the other places where the same files are found. WSL shows the whole Linux disk again
 // in /mnt/wslg/distro, Docker Desktop shows in /mnt/wsl the folders given to its containers, and anyone
 // can mount a folder twice.
 func otherViews(paths []string) []string {
-	type mount struct{ disk, root, point string } // point shows what is in the folder root of the disk
-	var mounts []mount
-	plain := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
-	b, _ := os.ReadFile("/proc/self/mountinfo") // without it only the paths themselves are hidden
-	for _, line := range strings.Split(string(b), "\n") {
-		if f := strings.Fields(line); len(f) > 4 {
-			mounts = append(mounts, mount{f[2], plain.Replace(f[3]), plain.Replace(f[4])})
-		}
-	}
+	mounts := readMounts() // without them only the paths themselves are hidden
 	var all []string
 	for _, p := range paths {
 		if !responds(p) {

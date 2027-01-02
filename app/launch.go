@@ -58,7 +58,7 @@ func (a Environment) environ(p Profile, base []string) []string {
 	}
 	// A session sent to the background goes on in a service that Claude starts once and keeps: it would stay in
 	// the sandbox of that day, or in none, and the guard would stop it. Whoever wants it anyway says 0.
-	if runtime.GOOS != "windows" && os.Getenv(noBackgroundVar) == "" {
+	if runtime.GOOS != "windows" && os.Getenv(noBackgroundVar) == "" && a.ownChoices(p).Env[noBackgroundVar] == nil {
 		env = append(env, noBackgroundVar+"=1")
 	}
 	if !p.Default {
@@ -83,6 +83,17 @@ type choices struct {
 	APIKeyHelper string
 }
 
+// hasKey tells whether these choices bring a key. The server they name wants that one: it must not get the
+// login of the account in its place.
+func (c choices) hasKey() bool {
+	for name, value := range c.Env {
+		if reLogin.MatchString(name) && fmt.Sprint(value) != "" {
+			return true
+		}
+	}
+	return c.APIKeyHelper != ""
+}
+
 func readChoices(file string) (c choices) {
 	if b, err := readFile(file); err == nil {
 		_ = json.Unmarshal(b, &c) // Claude leaves out a file with errors, too
@@ -94,16 +105,22 @@ func (a Environment) ownChoices(p Profile) choices {
 	return readChoices(filepath.Join(a.configDir(p), "settings.json"))
 }
 
-// overrides lists what would change account in the settings that Claude reads in a folder: variables,
-// which win over those of the environment, and the program that gives an API key. As NAME=VALUE.
-func (a Environment) overrides(p Profile, dir string) []string {
+// overrides lists what would change account in the settings that Claude reads in a folder and in those typed
+// with --settings: variables, which win over those of the environment, and the program that gives an API key.
+// As NAME=VALUE.
+func (a Environment) overrides(p Profile, dir string, typed choices) []string {
 	var v []string
 	own := a.ownChoices(p)
-	for i, c := range []choices{own, readChoices(filepath.Join(dir, ".claude", "settings.json")), readChoices(filepath.Join(dir, ".claude", "settings.local.json"))} {
+	all := []choices{own, typed, readChoices(filepath.Join(dir, ".claude", "settings.json"))}
+	for _, d := range append(repository(dir), dir) {
+		all = append(all, readChoices(filepath.Join(d, ".claude", "settings.local.json")))
+	}
+	for i, c := range all {
 		for name, value := range c.Env {
-			// The settings of the account can say through which server Claude is reached, as in some companies.
-			// Those of a project cannot: others may have written them.
-			if reRoute.MatchString(name) && (i == 0 || reflect.DeepEqual(value, own.Env[name])) {
+			// The user can say, for the account or for this time, through which server Claude is reached, as in some
+			// companies. The settings of a project cannot: others may have written them.
+			if reRoute.MatchString(name) && !own.hasKey() && !typed.hasKey() &&
+				(i < 2 || reflect.DeepEqual(value, own.Env[name]) || reflect.DeepEqual(value, typed.Env[name])) {
 				continue
 			}
 			if x := fmt.Sprint(value); isAccountVar(name) && x != "" {
@@ -115,7 +132,32 @@ func (a Environment) overrides(p Profile, dir string) []string {
 		}
 	}
 	slices.Sort(v)
-	return v
+	return slices.Compact(v)
+}
+
+// repository gives the root of the git repository a folder is in and, for a worktree, that of the main one:
+// from 2.1.211 Claude looks for settings.local.json there, whatever the folder it was opened in.
+func repository(dir string) []string {
+	if v, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = v
+	}
+	for d := dir; ; d = filepath.Dir(d) {
+		git := filepath.Join(d, ".git")
+		if exists(git) {
+			b, _ := os.ReadFile(git) // a file in a worktree: "gitdir: MAIN/.git/worktrees/NAME"
+			g, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
+			if !filepath.IsAbs(g) {
+				g = filepath.Join(d, g)
+			}
+			if main := filepath.Dir(filepath.Dir(g)); ok && filepath.Base(filepath.Dir(g)) == "worktrees" {
+				return []string{d, filepath.Dir(main)}
+			}
+			return []string{d}
+		}
+		if d == filepath.Dir(d) {
+			return nil
+		}
+	}
 }
 
 func findClaude(home string) (string, error) {
@@ -194,18 +236,15 @@ func (a Environment) settings(r Registry, p Profile, extra string) (string, erro
 	// profile the guard has to check. Set to nothing here, a variable is as if it were not there.
 	env := map[string]any{}
 	dir, _ := os.Getwd()
-	others := a.overrides(p, dir)
-	typed, _ := base["env"].(map[string]any)
-	for name := range typed {
-		others = append(others, name)
-	}
-	for _, kv := range others {
-		name, _, _ := strings.Cut(kv, "=")
-		if isAccountVar(name) {
+	own, typed := a.ownChoices(p), typedChoices(base)
+	for _, kv := range a.overrides(p, dir, typed) {
+		if name, _, _ := strings.Cut(kv, "="); isAccountVar(name) {
 			env[name] = ""
 		}
-		for _, chosen := range []map[string]any{a.ownChoices(p).Env, typed} { // the user's choice, in place of the project's
-			if v, ok := chosen[name]; ok && reRoute.MatchString(name) {
+	}
+	for _, c := range []choices{own, typed} {
+		for name, v := range c.Env { // the server chosen by the user, in place of the project's
+			if reRoute.MatchString(name) && !own.hasKey() && !typed.hasKey() {
 				env[name] = v
 			}
 		}
@@ -262,6 +301,15 @@ func (a Environment) settings(r Registry, p Profile, extra string) (string, erro
 	f := filepath.Join(a.Conf, name+".json")
 	a.cleanSettings()
 	return f, writeJSON(f, base)
+}
+
+// typedChoices are those in the settings given with --settings.
+func typedChoices(base map[string]any) (c choices) {
+	b, err := json.Marshal(base)
+	if err == nil {
+		_ = json.Unmarshal(b, &c)
+	}
+	return c
 }
 
 // quote writes a word for the shell.
@@ -331,9 +379,17 @@ func (a Environment) covered(r Registry, p Profile) []string {
 func (a Environment) bwrapArgs(r Registry, p Profile) []string {
 	conf := realPath(a.Conf)
 	args := []string{"--die-with-parent", "--dev-bind", "/", "/", "--ro-bind", conf, conf}
-	empty := filepath.Join(conf, "hidden") // nobody can open it: bubblewrap 0.4 cannot give a mode to a tmpfs
 	_ = os.MkdirAll(conf, 0o700)
-	_ = os.Mkdir(empty, 0) // without it bubblewrap does not start
+	// Shown in place of a folder, nobody can open it: bubblewrap 0.4 cannot give a mode to a tmpfs. In the home,
+	// where the programs that make copies complain about what they cannot read, only if there is no other place.
+	empty := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "accountfence-hidden")
+	if filepath.IsAbs(empty) {
+		_ = os.Mkdir(empty, 0)
+	}
+	if !filepath.IsAbs(empty) || !exists(empty) {
+		empty = filepath.Join(conf, "hidden")
+		_ = os.Mkdir(empty, 0) // without it bubblewrap does not start
+	}
 	for _, v := range a.covered(r, p) {
 		if !responds(v) {
 			continue // it is hidden when it answers again: see keepHidden
@@ -366,11 +422,12 @@ func (a Environment) bwrapArgs(r Registry, p Profile) []string {
 func (a Environment) command(r Registry, p Profile, argv []string) (*exec.Cmd, error) {
 	// What does not exist cannot be hidden: without the Data folder, an account added while this session
 	// is open would be in view. The folder of this account is missing after restoring only the registry.
-	for _, d := range []string{a.Data, a.configDir(p), a.serverLogs()} {
+	for _, d := range []string{a.Data, a.configDir(p)} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return nil, err
 		}
 	}
+	_ = os.MkdirAll(a.serverLogs(), 0o700) // where we cannot, the Claude of another account cannot either
 	exe, err := executable()
 	if err != nil {
 		return nil, err
@@ -490,7 +547,7 @@ func (a Environment) actualEmail(r Registry, p Profile) string {
 		Email string `json:"email"`
 	}
 	// Without a readable answer the email stays empty, which means "not signed in".
-	if out, err := c.Output(); err == nil {
+	if out, err := c.Output(); err == nil || errors.Is(err, exec.ErrWaitDelay) {
 		_ = json.Unmarshal(out, &d)
 	}
 	return d.Email
@@ -503,13 +560,17 @@ var oldestClaude = []int{2, 1, 295}
 
 // checkClaude refuses what would silently leave a session on Windows without protection.
 func checkClaude(bin string, args []string) error {
-	if runtime.GOOS != "windows" {
-		return nil // there is the sandbox, and the hooks are written in a form that every version runs
-	}
 	for _, x := range []string{"--bare", "--safe-mode"} {
-		if slices.Contains(args, x) {
+		if !slices.Contains(args, x) {
+			continue
+		}
+		if runtime.GOOS == "windows" {
 			return errf("with %s Claude does not run AccountFence's checks, which on Windows are the only protection of the other accounts", x)
 		}
+		fmt.Fprint(os.Stderr, tr("Note: with %s Claude does not run the checks at every message: look at the account with /status.\n", x))
+	}
+	if runtime.GOOS != "windows" {
+		return nil // there is the sandbox, and the hooks are written in a form that every version runs
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -517,12 +578,12 @@ func checkClaude(bin string, args []string) error {
 	c.WaitDelay = time.Second
 	hideWindow(c)
 	out, err := c.Output()
-	if err != nil {
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return nil // the real error comes when it is started
 	}
 	v := make([]int, 3)
 	if n, _ := fmt.Sscanf(string(out), "%d.%d.%d", &v[0], &v[1], &v[2]); n == 3 && slices.Compare(v, oldestClaude) < 0 {
-		return errf("Claude Code %d.%d.%d is too old: it can skip AccountFence's checks. Update it with: claude update", v[0], v[1], v[2])
+		return errf("Claude Code %d.%d.%d is too old: it can skip AccountFence's checks. Update it with: claude update (in VS Code, update the Claude Code extension)", v[0], v[1], v[2])
 	}
 	return nil
 }
@@ -650,19 +711,20 @@ func (a Environment) session(r Registry, p Profile, argv, args []string) (int, e
 		if p.Default {
 			a.linkHistory(p, dir) // it only takes away the link of the account that had this folder before
 		}
-		var ignored []string
-		for _, kv := range a.overrides(p, dir) {
-			name, _, _ := strings.Cut(kv, "=")
-			ignored = append(ignored, name)
-		}
-		if ignored = slices.Compact(ignored); len(ignored) > 0 {
-			fmt.Fprint(os.Stderr, tr("Note: Claude ignores %s, found in the settings of this folder or of the account: this session uses %s.\n", strings.Join(ignored, ", "), p.Email))
-		}
 		var extra string
 		args, extra = extractSettings(args)
 		f, err := a.settings(r, p, extra)
 		if err != nil {
 			return 1, err
+		}
+		typed, _ := readSettings(extra)
+		var ignored []string
+		for _, kv := range a.overrides(p, dir, typedChoices(typed)) {
+			name, _, _ := strings.Cut(kv, "=")
+			ignored = append(ignored, name)
+		}
+		if ignored = slices.Compact(ignored); len(ignored) > 0 {
+			fmt.Fprint(os.Stderr, tr("Note: Claude ignores %s, found in its settings: this session uses %s.\n", strings.Join(ignored, ", "), p.Email))
 		}
 		// For a single value of the wrong type Claude leaves out the whole file, our checks included. If they do
 		// not run without it either, it is the company that does not want them.

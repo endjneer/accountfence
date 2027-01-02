@@ -352,18 +352,28 @@ var (
 )
 
 func (a Environment) newID(r Registry, p Profile) string {
-	// The folder of a removed profile stays on disk: it goes back to the same account, and to no other.
+	// The folder of a removed profile stays on disk: it goes back to the same account, and to no other. Whoever
+	// removed and added it with the first versions has several: the last one used counts.
 	entries, _ := os.ReadDir(a.Data)
+	var id string
+	var last time.Time
 	for _, e := range entries {
-		if _, err := r.find(e.Name()); err != nil && !p.Default && reID.MatchString(e.Name()) && strings.EqualFold(a.signedInEmail(Profile{ID: e.Name()}), p.Email) {
-			return e.Name()
+		x := Profile{ID: e.Name()}
+		if _, err := r.find(x.ID); err == nil || p.Default || !reID.MatchString(x.ID) || !strings.EqualFold(cmp.Or(a.folderOwner(x), a.signedInEmail(x)), p.Email) {
+			continue
 		}
+		if i, err := e.Info(); err == nil && i.ModTime().After(last) {
+			id, last = x.ID, i.ModTime()
+		}
+	}
+	if id != "" {
+		return id
 	}
 	base := strings.Trim(reNonSlug.ReplaceAllString(strings.ToLower(p.Name), "-"), "-")
 	if base == "" {
 		base = "profilo"
 	}
-	id := base
+	id = base
 	for n := 2; ; n++ {
 		_, err := r.find(id)
 		_, errDir := os.Stat(filepath.Join(a.Data, id))
@@ -372,6 +382,17 @@ func (a Environment) newID(r Registry, p Profile) string {
 		}
 		id = fmt.Sprintf("%s-%d", base, n)
 	}
+}
+
+// ownerFile holds, in the folder of a removed profile, the email of its account. The login in there does not
+// tell: after a mistake it is the one of another account, which would find the conversations of this one.
+func (a Environment) ownerFile(p Profile) string {
+	return filepath.Join(a.configDir(p), "accountfence-owner")
+}
+
+func (a Environment) folderOwner(p Profile) string {
+	b, _ := os.ReadFile(a.ownerFile(p)) // the first versions did not write it
+	return string(b)
 }
 
 // normalize makes two paths comparable: on Windows and Mac capitals do not matter.
@@ -399,7 +420,7 @@ func (a Environment) expand(p string) (string, error) {
 		return p
 	}
 	// A space at the end is an oversight, unless the folder is really called that way. Windows ignores it.
-	if v := full(p); runtime.GOOS == "windows" || !exists(v) {
+	if v := full(p); runtime.GOOS == "windows" || responds(v) && !exists(v) {
 		p = strings.TrimSpace(p)
 	}
 	p = full(p)
@@ -489,9 +510,25 @@ func (a Environment) setProfile(p Profile) (Profile, error) {
 	return p, err
 }
 
+// undo takes away the folders created for a profile that is not saved: at the next try the user must be told
+// again that they were not there. Only those: what was there stays, and so does a folder with something in it.
+func (a Environment) undo(p Profile) {
+	for i := len(p.created) - 1; i >= 0; i-- {
+		if v, err := a.expand(p.created[i]); err == nil {
+			if info, err := os.Lstat(v); err == nil && info.IsDir() { // a link that led nowhere is the user's
+				_ = os.Remove(v)
+			}
+		}
+	}
+}
+
 // apply makes the change of setProfile to r, without saving.
-func (a Environment) apply(r *Registry, p Profile) (Profile, error) {
-	var err error
+func (a Environment) apply(r *Registry, p Profile) (_ Profile, err error) {
+	defer func() {
+		if err != nil {
+			a.undo(p)
+		}
+	}()
 	p.Name, p.Email = strings.TrimSpace(p.Name), strings.TrimSpace(p.Email)
 	// Name and email end up in the terminal (status line, messages): no control characters.
 	if p.Name == "" || utf8.RuneCountInString(p.Name) > 40 || strings.ContainsFunc(p.Name, unicode.IsControl) {
@@ -540,16 +577,24 @@ func (a Environment) apply(r *Registry, p Profile) (Profile, error) {
 		if strings.TrimSpace(c) == "" {
 			continue
 		}
-		v, err := a.expand(c)
-		// One it already has stays as it is: its disk may not be connected now.
-		if err == nil && (pos < 0 || !slices.Contains(r.Profiles[pos].Folders, v)) {
+		// One it already has stays as it is: its disk may not be connected now, or not answer.
+		has := func(v string) bool { return pos >= 0 && slices.Contains(r.Profiles[pos].Folders, v) }
+		v := c
+		if !has(v) {
+			if v, err = a.expand(c); err != nil {
+				return p, err
+			}
+		}
+		if !has(v) {
+			if !responds(v) { // nobody could change an account while we wait for it
+				return p, errf("%s does not answer: maybe its disk is not connected", v)
+			}
 			if !exists(v) {
 				p.created = append(p.created, strings.TrimSpace(c))
 			}
-			v, err = a.checkFolder(*r, p, v)
-		}
-		if err != nil {
-			return p, err
+			if v, err = a.checkFolder(*r, p, v); err != nil {
+				return p, err
+			}
 		}
 		duplicate := false
 		for _, x := range folders {
@@ -588,6 +633,7 @@ func (a Environment) setProfiles(newProfiles []Profile) (int, error) {
 			p, err := a.apply(r, p)
 			if err != nil {
 				for _, x := range created {
+					a.undo(x)
 					if !x.Default {
 						_ = os.Remove(a.configDir(x)) // succeeds only if it is still empty
 					}
@@ -612,6 +658,7 @@ func (a Environment) remove(id string) error {
 		}
 		if p := r.Profiles[i]; !p.Default {
 			a.unlinkHistory(a.configDir(p))
+			_ = os.WriteFile(a.ownerFile(p), []byte(p.Email), 0o600) // without it the login tells whose it is
 		}
 		r.Profiles = append(r.Profiles[:i], r.Profiles[i+1:]...)
 		return nil
@@ -674,17 +721,25 @@ func (a Environment) hidden(r Registry, p Profile) []string {
 	all := append(a.forbidden(r, p), a.otherConfigs(p)...)
 	if !p.Default {
 		all = append(all, a.serverLogs()) // they can hold anything
-		// Older versions of Claude left copies of the file next to it. Not everything that begins this way:
-		// the files it uses for a moment could be gone when the sandbox starts, which would create them.
+		// Older versions of Claude left copies of the file next to it, and a save cut short leaves its own. Only
+		// if it is not of now: the sandbox would create again the ones used for a moment.
 		entries, _ := os.ReadDir(a.Home)
 		for _, e := range entries {
-			if n := e.Name(); strings.HasPrefix(n, ".claude.json.backup") || strings.HasPrefix(n, ".claude.json.corrupted") {
+			n := e.Name()
+			left := strings.HasPrefix(n, ".claude.json.backup") || strings.HasPrefix(n, ".claude.json.corrupted")
+			if i, err := e.Info(); strings.HasPrefix(n, ".claude.json.tmp.") && err == nil {
+				left = time.Since(i.ModTime()) > time.Minute
+			}
+			if left {
 				all = append(all, filepath.Join(a.Home, n))
 			}
 		}
 	}
-	if a.tempDir(p) != "" {
-		all = append(all, fmt.Sprintf("/tmp/claude-%d", os.Getuid()))
+	// A link there is the work of another user of the computer: it could lead to the folders of this account.
+	if d := fmt.Sprintf("/tmp/claude-%d", os.Getuid()); a.tempDir(p) != "" {
+		if i, err := os.Lstat(d); err != nil || i.Mode()&os.ModeSymlink == 0 {
+			all = append(all, d)
+		}
 	}
 	// What the user gave to another account with --settings can hold its keys.
 	files, _ := os.ReadDir(a.Conf)

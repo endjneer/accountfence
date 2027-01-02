@@ -191,6 +191,9 @@ func TestFoldersBehindLinks(t *testing.T) {
 	if x := r.owner(filepath.Join(other, "b", "sub")); x == nil || x.ID != two.ID {
 		t.Error("the moved project no longer belongs to anyone")
 	}
+	if _, err := a.setProfile(Profile{Name: "tre", Email: "tre@b.it", Folders: []string{filepath.Join(other, "b", "sub")}}); err == nil {
+		t.Error("the same project given to two accounts")
+	}
 }
 
 // VS Code and the terminal ask the session to close: Claude must have the time to save.
@@ -255,13 +258,18 @@ func TestLeftElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	log, saved := filepath.Join(cache, "claude-cli-nodejs", "project", "log"), filepath.Join(a.Home, ".claude.json.backup")
-	write(t, log, "S")
-	write(t, saved, "S")
+	half := filepath.Join(a.Home, ".claude.json.tmp.1.ab") // of a save cut short
+	console := filepath.Join(a.consoleDir(), "credentials", "default.json")
+	for _, f := range []string{log, saved, half, console} {
+		write(t, f, "S")
+	}
+	hour := time.Now().Add(-time.Hour)
+	os.Chtimes(half, hour, hour)
 	// What the user gives to an account with --settings can hold its keys.
 	conf := filepath.Join(a.Conf, "claude-")
 	write(t, conf+"uno-0123456789ab.json", "own")
 	write(t, conf+"uno-due-0123456789ab.json", "S")
-	if s := inProfile(t, a, create(t, a, "uno", "~/a"), "cat '"+log+"' '"+saved+"' '"+conf+"'* 2>/dev/null; true"); s != "own" {
+	if s := inProfile(t, a, create(t, a, "uno", "~/a"), "cat '"+log+"' '"+saved+"' '"+half+"' '"+console+"' '"+conf+"'* 2>/dev/null; true"); s != "own" {
 		t.Errorf("reads %q", s)
 	}
 	both, err := a.setProfile(Profile{Name: "due", Email: "due@b.it", Folders: []string{"~/b"}, Default: true})
@@ -291,20 +299,21 @@ func TestHooksStayOn(t *testing.T) {
 	a := fakeEnv(t)
 	p := create(t, a, "uno", "~/x")
 	r, _ := a.load()
-	for _, extra := range []string{"", `{"disableAllHooks":true}`} {
+	for _, extra := range []string{"", `{"disableAllHooks":true,"teammateMode":"tmux"}`} {
 		f, err := a.settings(r, p, extra)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var s struct {
-			Off   *bool `json:"disableAllHooks"`
+			Off   *bool  `json:"disableAllHooks"`
+			Mates string `json:"teammateMode"`
 			Hooks map[string][]struct {
-				Hooks []struct{ Command string }
+				Hooks []struct{ Command, OnFailure string }
 			}
 		}
 		b, _ := os.ReadFile(f)
 		json.Unmarshal(b, &s)
-		if s.Off == nil || *s.Off {
+		if s.Off == nil || *s.Off || s.Mates != "in-process" {
 			t.Errorf("%q: %s", extra, b)
 		}
 		if runtime.GOOS == "windows" {
@@ -316,6 +325,9 @@ func TestHooksStayOn(t *testing.T) {
 				t.Fatalf("%s: %s", e, b)
 			}
 			line := s.Hooks[e][0].Hooks[0].Command
+			if s.Hooks[e][0].Hooks[0].OnFailure != "block" {
+				t.Errorf("%s can fail without stopping Claude", e)
+			}
 			moved := strings.Replace(line, quote(exe), quote("/it's not here"), 1)
 			if c := exec.Command("sh", "-c", moved); moved == line || c.Run() == nil || c.ProcessState.ExitCode() != 2 {
 				t.Errorf("%s does not block without its program: %s", e, line)

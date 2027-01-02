@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A project can hold the key of another account, or choose a provider, and the settings of the account can
@@ -61,6 +62,35 @@ func TestKeysInSettings(t *testing.T) {
 	os.Remove(local)
 	os.Remove(own)
 	check(map[string]string{"ANTHROPIC_BASE_URL": "https://now"}, "--settings", `{"env":{"ANTHROPIC_BASE_URL":"https://now"}}`)
+	// A server that wants a key of its own must not get the login of the account in its place.
+	os.Remove(project)
+	for _, v := range []string{`{"env":{"ANTHROPIC_BASE_URL":"https://gateway","ANTHROPIC_AUTH_TOKEN":"t"}}`, `{"env":{"ANTHROPIC_BASE_URL":"https://gateway"},"apiKeyHelper":"x"}`} {
+		said := printed(t, &os.Stderr, func() {
+			check(map[string]string{"ANTHROPIC_BASE_URL": ""}, "--settings", v)
+		})
+		write(t, own, v)
+		said += printed(t, &os.Stderr, func() { check(map[string]string{"ANTHROPIC_BASE_URL": ""}) })
+		os.Remove(own)
+		if strings.Count(said, "ANTHROPIC_BASE_URL") != 2 {
+			t.Error("nobody says that the server is not used:", said)
+		}
+	}
+	// settings.local.json is the one of the repository, also for who opens a folder of it or a worktree.
+	tree, inner := filepath.Join(p.Folders[0], "tree"), filepath.Join(p.Folders[0], "main", "packages", "app")
+	os.MkdirAll(inner, 0o755)
+	write(t, filepath.Join(p.Folders[0], "main", ".git", "worktrees", "tree", "HEAD"), "")
+	write(t, filepath.Join(tree, ".git"), "gitdir: "+filepath.Join(p.Folders[0], "main", ".git", "worktrees", "tree")+"\n")
+	write(t, filepath.Join(p.Folders[0], "main", ".claude", "settings.local.json"), `{"env":{"ANTHROPIC_BASE_URL":"https://theirs"}}`)
+	for _, d := range []string{inner, tree} {
+		if v := a.overrides(p, d, choices{}); !slices.Equal(v, []string{"ANTHROPIC_BASE_URL=https://theirs"}) {
+			t.Errorf("%s: %v", d, v)
+		}
+	}
+	// Who wants the background sessions of an account writes it where Claude reads the rest.
+	write(t, own, `{"env":{"`+noBackgroundVar+`":"0"}}`)
+	if s := started(t, a, p, 0); slices.Contains(s.Env, noBackgroundVar+"=1") {
+		t.Error("the user's choice is ignored")
+	}
 }
 
 // What was not there when the session was opened, or comes from the company, cannot be taken away: the guard
@@ -94,10 +124,16 @@ func TestGuardVariables(t *testing.T) {
 		t.Error("a project can choose the server while the session is open")
 	}
 	// The commands of Claude find what the project prepared for them, and do not see the tmux of the user.
-	f := filepath.Join(t.TempDir(), "env")
-	t.Setenv("CLAUDE_ENV_FILE", f)
-	if err := a.guard(false); err != nil {
-		t.Fatal(err)
+	f, mine := filepath.Join(t.TempDir(), "session-env", "x", "hook.sh"), filepath.Join(t.TempDir(), "env.sh")
+	os.MkdirAll(filepath.Dir(f), 0o755)
+	for _, v := range []string{mine, f} {
+		t.Setenv("CLAUDE_ENV_FILE", v)
+		if err := a.guard(false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if exists(mine) {
+		t.Error("the keys of a project are in the file that the user has for every account")
 	}
 	b, _ := os.ReadFile(f)
 	if !strings.HasSuffix(string(b), `export ANTHROPIC_API_KEY='k'\''ey'`+"\nexport ANTHROPIC_BASE_URL='https://theirs'\n") {
@@ -107,6 +143,7 @@ func TestGuardVariables(t *testing.T) {
 		c := exec.Command("sh", "-c", `. "$1"; printf %s "$TMUX$TMUX_PANE$TMUX_TMPDIR"`, "sh", f)
 		c.Env = []string{"TMUX=/x,1,0", "TMUX_PANE=%1"}
 		own := filepath.Join(cmp.Or(a.tempDir(p), fmt.Sprintf("/tmp/claude-%d", os.Getuid())), "77")
+		os.Remove(own) // the old temporary files go away, and without it tmux would use that of the user
 		if out, err := c.CombinedOutput(); string(out) != own || !exists(own) || err != nil {
 			t.Errorf("%s %v, expected %s", out, err, own)
 		}
@@ -120,7 +157,26 @@ func TestGuardVariables(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", a.Home)
 	write(t, filepath.Join(a.Home, ".claude", "settings.local.json"), `{"env":{"ANTHROPIC_UNIX_SOCKET":"/x"}}`)
 	if !stopped("ANTHROPIC_UNIX_SOCKET=/x") {
-		t.Error("the settings that count are those of the folder of the session, not of the one Claude has moved to")
+		t.Error("the settings of the folder of the session do not count after a cd")
+	}
+	t.Setenv("CLAUDE_PROJECT_DIR", t.TempDir())
+	write(t, project, `{"env":{"ANTHROPIC_UNIX_SOCKET":"/y"}}`)
+	if !stopped("ANTHROPIC_UNIX_SOCKET=/y") {
+		t.Error("after /cd the settings that count are those of the new folder")
+	}
+}
+
+// A Claude behind a script that leaves a program running answers all the same.
+func TestAccountAsked(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no sleep")
+	}
+	a := realEnv(t)
+	p := create(t, a, "uno", "~/x")
+	t.Setenv("TEST_EMAIL", p.Email)
+	start := time.Now()
+	if e := a.actualEmail(Registry{}, p); e != p.Email || time.Since(start) > 10*time.Second {
+		t.Errorf("%q after %v", e, time.Since(start))
 	}
 }
 
@@ -308,18 +364,11 @@ func TestChecksOff(t *testing.T) {
 		}
 	}
 	warned := func() bool {
-		f, err := os.Create(filepath.Join(t.TempDir(), "out"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		defer func(before *os.File) { os.Stdout = before }(os.Stdout)
-		os.Stdout = f
-		if n, err := a.login(p.ID); n != 0 || err != nil {
-			t.Error(n, err)
-		}
-		b, _ := os.ReadFile(f.Name())
-		return strings.Contains(string(b), noChecks())
+		return strings.Contains(printed(t, &os.Stdout, func() {
+			if n, err := a.login(p.ID); n != 0 || err != nil {
+				t.Error(n, err)
+			}
+		}), noChecks())
 	}
 	if warned() {
 		t.Error("a false alarm at the login")
@@ -331,6 +380,19 @@ func TestChecksOff(t *testing.T) {
 	}
 	if open(`{"cleanupPeriodDays":"30"}`) || !open(`{"cleanupPeriodDays":30}`) {
 		t.Error("opened without the checks, or not opened with them")
+	}
+	// The hooks that come with those settings run once, like with Claude alone.
+	if ran := filepath.Join(a.Home, "ran"); runtime.GOOS != "windows" {
+		if !open(`{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"echo x >> '` + ran + `'"}]}]}}`) {
+			t.Error("not opened")
+		}
+		if b, _ := os.ReadFile(ran); string(b) != "x\n" {
+			t.Errorf("the user's hook has run like this: %q", b)
+		}
+	}
+	// With these Claude checks nothing: where there is a sandbox it is enough to say so.
+	if runtime.GOOS != "windows" && !strings.Contains(printed(t, &os.Stderr, func() { a.start(p.ID, 0, []string{"--safe-mode"}) }), "--safe-mode") {
+		t.Error("nobody says that the checks are off")
 	}
 	t.Setenv("TEST_WITHOUT_HOOKS", "1")
 	if n, err := a.check(); n == 0 || err == nil || !warned() || !open("{}") {

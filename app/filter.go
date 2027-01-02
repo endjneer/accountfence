@@ -24,11 +24,22 @@ var (
 	reVar = regexp.MustCompile(`\$\(\$(?:env:)?(\w+)\)|\$\{?(?:env:)?(\w+)\}?|%(\w+)%`)
 	reSet = regexp.MustCompile(`(?:^|[\s;&|(])\$?(\w+) ?= ?(?:"([^"]*)"|'([^']*)'|([^\s;|&]+))`)
 	reCd  = regexp.MustCompile(`^(?:cd|chdir|pushd|sl|set-location|push-location)$`)
+	// What goes back to a folder left with cd, or never moved from it: ( ), popd, cd -, bash -c and a lone &.
+	reBack = regexp.MustCompile(`\(|\bpop|\b(?:cd|sl|set-location) -(?:\s|$)|\s[-/]{1,2}c(?:ommand)?\s|[^&>]&(?:[^&]|$)`)
 	// Commands that go through everything a folder holds.
 	reDeep = regexp.MustCompile(`(?i:(?:^|[\s;|&(/])(?:rg|ag|find|fd|tree|tar|zip|7z|rsync|robocopy|xcopy)(?:\.exe)?\s` +
-		`|\b(?:[ef]?grep|cp|rm|diff)\b[^;|&]*\s-\w*r|\b(?:gci|dir|get-childitem)\b[^;|&]*\s-r\b|\s--?recur|\s/s\b)|\bls\b[^;|&]*\s-\w*R`)
+		`|\b(?:[ef]?grep|cp|rm|diff|chmod|chown)\b[^;|&]*\s-\w*r|\bcp\b[^;|&]*\s-\w*a|\b(?:gci|dir|get-childitem)\b[^;|&]*\s-r\b|\s--?rec(?:\b|ur)|\s/s\b)|\bls\b[^;|&]*\s-\w*R`)
+	// A path stuck to an option, or to the @ that asks curl for a file.
+	reStuck   = regexp.MustCompile(`^(?:@|-{1,2}[\w-]+?:?)(\.\.?(?:/.*)?|[a-z]:/.*)$`)
 	reCommand = regexp.MustCompile(`^(?:command|cmd|script|args)$`)
 	reContent = regexp.MustCompile(`^(?:content|old_string|new_string|new_source)$`)
+)
+
+// The current folder, as each shell writes it, and the bar that in cmd and PowerShell ends a folder: in Bash
+// it keeps a space in the name.
+var (
+	here   = strings.NewReplacer("$(pwd)", "$pwd", "`pwd`", "$pwd", "$pwd.path", "$pwd", "$(get-location)", "$pwd", "%cd%", "$pwd")
+	reSlip = regexp.MustCompile(`(^|[\s"'=(])([a-zA-Z]:|[^\s"']*\.\.)\\ `)
 )
 
 // separators end a word in a command.
@@ -38,8 +49,9 @@ const separators = " \t\r\n\"'`;|&<>()=,{}"
 // not separate two words becomes a NUL.
 func simple(text, home string) string {
 	n := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, `\`, "/")) }
-	t := n(strings.NewReplacer(`\ `, "\x00", "` ", "\x00").Replace(text))
-	values := map[string]string{"home": n(home), "userprofile": n(home)}
+	t := n(strings.NewReplacer(`\ `, "\x00", "` ", "\x00").Replace(reSlip.ReplaceAllString(text, "$1$2/ ")))
+	t = here.Replace(t)
+	values := map[string]string{"home": n(home), "userprofile": n(home), "pwd": "."}
 	expand := func() {
 		t = reVar.ReplaceAllStringFunc(t, func(v string) string {
 			m := reVar.FindStringSubmatch(v)
@@ -53,11 +65,14 @@ func simple(text, home string) string {
 			return v
 		})
 	}
-	expand()
-	for _, m := range reSet.FindAllStringSubmatch(t, -1) {
-		values[m[1]] = m[2] + m[3] + m[4]
+	// Twice, because a value can hold other variables. The command's own count more: $path is rarely that of the
+	// system.
+	for range 2 {
+		for _, m := range reSet.FindAllStringSubmatch(t, -1) {
+			values[m[1]] = m[2] + m[3] + m[4]
+		}
+		expand()
 	}
-	expand()
 	t = strings.ReplaceAll(strings.ReplaceAll(t, "~/", n(home)+"/"), "file://", "")
 	for strings.Contains(t, "//") {
 		t = strings.ReplaceAll(t, "//", "/")
@@ -67,8 +82,8 @@ func simple(text, home string) string {
 
 // mentions tells whether a text holds a full path. Both are in the form of simple.
 func mentions(t, v string) bool {
-	if strings.HasSuffix(v, ":") { // a whole drive: "add: x" does not name D:
-		return strings.Contains(t, v+"/")
+	if strings.HasSuffix(v, ":") { // a whole drive: "add: x" does not name D:, nor "https://x" S:
+		return regexp.MustCompile(`(?:^|[^\pL\pN_.}-])` + v + `/`).MatchString(t)
 	}
 	for i := 0; ; {
 		j := strings.Index(t[i:], v)
@@ -83,8 +98,26 @@ func mentions(t, v string) bool {
 	}
 }
 
-// words lists the pieces of a command that can be paths. What is in quotes is a single piece if it is a
-// path, otherwise it is split again: it can be code, or another command.
+// paths lists what in a command can be a path, also when something is stuck to it: -I../x, @../x, ../x:/data.
+func paths(t string, isPath func(string) bool) []string {
+	var v []string
+	for _, w := range words(t, isPath) {
+		v = append(v, w)
+		if m := reStuck.FindStringSubmatch(w); m != nil {
+			v = append(v, m[1])
+		}
+		for start, i := 0, 0; strings.Contains(w, ":") && i <= len(w); i++ {
+			if i == len(w) && start > 0 || i < len(w) && w[i] == ':' && i != start+1 { // not the one of a drive
+				v = append(v, w[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return v
+}
+
+// words lists the pieces of a command. What is in quotes is a single piece if it is a path, otherwise it is
+// split again: it can be code, or another command.
 func words(t string, isPath func(string) bool) []string {
 	var v []string
 	for t != "" {
@@ -187,21 +220,31 @@ func (a Environment) filter(in io.Reader) error {
 			if mentions(t, f) || mentions(strings.NewReplacer(`"`, "", "'", "", "\x00", " ").Replace(t), f) {
 				return true
 			}
-			deep := reDeep.MatchString(s)
-			if deep && position(cwd, f) == -1 {
+			deep, back := reDeep.MatchString(s), reBack.MatchString(t)
+			list, bases, here, cd := paths(t, isPath), []string{}, cwd, false
+			if back {
+				bases = append(bases, cwd)
+			}
+			// Without the name of something in here, such a command goes through the whole folder of the session.
+			if deep && position(cwd, f) == -1 && !slices.ContainsFunc(list, func(w string) bool {
+				x := full(cwd, w)
+				return x != cwd && position(x, cwd) == 1 && exists(x)
+			}) {
 				return true
 			}
-			list, bases, here, cd := words(t, isPath), []string{cwd}, cwd, false
 			for _, w := range list {
 				x := full(here, w)
 				n := position(x, f)
 				if n == 1 || n == -1 && deep {
 					return true
 				}
-				if (n == -1 || cd) && !slices.Contains(bases, x) {
+				if (n == -1 || cd && back) && !slices.Contains(bases, x) {
 					bases = append(bases, x) // what comes next can be relative to this folder
 				}
 				if cd && !strings.HasPrefix(w, "-") {
+					if !exists(x) {
+						bases = append(bases, here) // a cd that fails leaves what follows where it was
+					}
 					here = x
 				}
 				cd = reCd.MatchString(w) || cd && strings.HasPrefix(w, "-")
@@ -220,7 +263,11 @@ func (a Environment) filter(in io.Reader) error {
 			switch {
 			case found, reContent.MatchString(name), name == "pattern" && d.Tool == "Grep": // a text, not a path
 			case reCommand.MatchString(name):
+				if d.Tool == "PowerShell" {
+					s = strings.ReplaceAll(s, `\ `, "/ ")
+				}
 				found = command(s)
+			case strings.HasPrefix(s, "**") && (d.Tool == "Glob" || d.Tool == "Grep"): // the rules leave that folder out
 			default: // the whole text is the path
 				found = position(full(cwd, simple(s, a.Home)), f) == 1
 			}

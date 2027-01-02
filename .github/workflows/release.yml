@@ -7,11 +7,14 @@ on:
       version:
         description: "Version: three numbers, e.g. 1.2.3"
         required: true
-# Who builds cannot publish: only the last job, which runs nothing it has built, can write.
+      note:
+        description: "What to say first in the page of the release, e.g. that everyone should update. Optional"
+# Who builds cannot publish: only the last two jobs, which run nothing that was built here, can write.
 permissions:
   contents: read
 env:
   V: ${{ inputs.version }}
+  NOTE: ${{ inputs.note }}
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -21,6 +24,7 @@ jobs:
         run: |
           [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must be three numbers, like 1.2.3"; exit 1; }
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "Releases are built only from main"; exit 1; }
+          if git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY" "refs/tags/v$V"; then echo "$V is already published"; exit 1; fi
 
   mac: # only macOS can build these packages
     needs: check
@@ -73,9 +77,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sed "s/{{V}}/$V/g" .github/release-notes.md > notes.md
+          { [ -z "$NOTE" ] || printf '%s\n\n' "$NOTE"; sed "s/{{V}}/$V/g" .github/release-notes.md; } > notes.md
           gh release create "v$V" dist/* --target "$GITHUB_SHA" --title "AccountFence $V" --notes-file notes.md
-      - name: Download links on the website
+
+  website: # by itself: if it fails, it can be run again without publishing twice
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Download links
         run: |
           old="$(grep -oE 'releases/download/v[0-9]+\.[0-9]+\.[0-9]+' docs/index.html | head -1 | sed 's/.*v//')"
           if [ -z "$old" ] || [ "$old" = "$V" ]; then echo "Nothing to update"; exit 0; fi

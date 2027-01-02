@@ -78,7 +78,7 @@ func TestSettingsMerged(t *testing.T) {
 	}
 }
 
-// The copy must hold what was there before the last change, not what was there the first time.
+// Connecting and disconnecting gives back the same file, and the copy is the file as it was before.
 func TestSettingsKept(t *testing.T) {
 	a := fakeEnv(t)
 	t.Setenv("APPDATA", filepath.Join(a.Home, "AppData"))
@@ -87,16 +87,31 @@ func TestSettingsKept(t *testing.T) {
 		f = ".config/Code/User"
 	}
 	f = filepath.Join(a.Home, filepath.FromSlash(f), "settings.json")
-	for _, other := range []string{`"a": 1`, `"b": 2`} {
-		before := `{"` + vscodeKey + `": "/x/` + vscodeName + `", ` + other + `}`
+	for _, before := range []string{"{\n  \"a\": 1\n}\n", "{\r\n\t// mine\r\n\t\"b\": 2\r\n}\r\n", `{"c":3}`} {
 		write(t, f, before)
+		for _, program := range []string{"/x/", "/moved/"} {
+			if changed, err := connectEditor(f, program+vscodeName); err != nil || !changed {
+				t.Fatal(changed, err)
+			}
+		}
 		if _, err := a.vscode(false); err != nil {
 			t.Fatal(err)
 		}
 		now, _ := os.ReadFile(f)
-		if b, _ := os.ReadFile(f + ".bak-accountfence"); string(b) != before || strings.Contains(string(now), vscodeKey) || !strings.Contains(string(now), other) {
-			t.Errorf("%s\n%s", now, b)
+		if b, _ := os.ReadFile(f + ".bak-accountfence"); string(b) != before || string(now) != before {
+			t.Errorf("before %q\nafter %q\ncopy %q", before, now, b)
 		}
+	}
+	// Connected by a version that kept no copy: the one made now is better than none.
+	os.Remove(f + ".bak-accountfence")
+	before := `{"` + vscodeKey + `": "/x/` + vscodeName + `", "a": 1}`
+	write(t, f, before)
+	if _, err := a.vscode(false); err != nil {
+		t.Fatal(err)
+	}
+	now, _ := os.ReadFile(f)
+	if b, _ := os.ReadFile(f + ".bak-accountfence"); string(b) != before || strings.Contains(string(now), vscodeKey) || !strings.Contains(string(now), `"a": 1`) {
+		t.Errorf("%s\n%s", now, b)
 	}
 }
 
@@ -164,6 +179,11 @@ func TestHistoryLinked(t *testing.T) {
 	if v, _ := os.Readlink(link); !inside(v, a.configDir(q)) {
 		t.Error("link to the old profile: " + v)
 	}
+	// Disconnected, VS Code opens this folder with ~/.claude.
+	if a.vscode(false); exists(link) {
+		t.Error("the link stays, and the conversations of ~/.claude would end up in there")
+	}
+	a.linkHistory(q, dir)
 	if a.linkHistory(Profile{Default: true}, dir); exists(link) {
 		t.Error("the account of ~/.claude would write its conversations in another one")
 	}

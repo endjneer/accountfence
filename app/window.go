@@ -33,6 +33,7 @@ type server struct {
 	code      string // given to the page in exchange for the token: sent with every request
 	used      bool
 	host      string
+	uid       int // the user who opened the window
 	mu        sync.Mutex
 	openPages int
 	done      chan struct{}
@@ -62,6 +63,9 @@ func random() string {
 // each connection belongs to; where that is not known the answer is no, as in WSL, where the browser
 // is outside.
 func otherUser(client, server string, uid int) bool {
+	if runtime.GOOS != "linux" {
+		return false // on Windows anybody could make a file with that name
+	}
 	var ends []string
 	for _, v := range []string{client, server} {
 		x, err := netip.ParseAddrPort(v)
@@ -108,7 +112,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			T string `json:"t"`
 		}
 		_ = json.NewDecoder(http.MaxBytesReader(w, q.Body, 1<<10)).Decode(&d)
-		stranger := otherUser(q.RemoteAddr, s.host, os.Getuid())
+		stranger := otherUser(q.RemoteAddr, s.host, s.uid)
 		s.mu.Lock()
 		ok := !stranger && !s.used && equal(d.T, s.token)
 		s.used = s.used || ok
@@ -168,7 +172,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		if err == nil {
 			err = s.a.update(func(r *Registry) (err error) {
 				// A folder added meanwhile from elsewhere would go back into view of the other accounts.
-				if i, err := r.find(d.ID); err == nil && d.Before != nil && !reflect.DeepEqual(r.Profiles[i], *d.Before) {
+				i, err := r.find(d.ID)
+				if err == nil && d.Before != nil {
+					d.Before.Org = r.Profiles[i].Org // a session writes it by itself, and the form does not show it
+				}
+				if err == nil && d.Before != nil && !reflect.DeepEqual(r.Profiles[i], *d.Before) {
 					return errf("this account was changed from elsewhere in the meantime: press Cancel, then Edit again")
 				}
 				d.Profile, err = s.a.apply(r, d.Profile)
@@ -364,7 +372,7 @@ func (s *server) alive(w http.ResponseWriter, q *http.Request) {
 }
 
 func newServer(a Environment, host string) *server {
-	s := &server{a: a, token: random(), code: random(), host: host, done: make(chan struct{}), open: openTerminal, edit: a.openVSCode}
+	s := &server{a: a, token: random(), code: random(), host: host, uid: os.Getuid(), done: make(chan struct{}), open: openTerminal, edit: a.openVSCode}
 	s.timer = time.AfterFunc(2*time.Minute, func() { s.closeOnce.Do(func() { close(s.done) }) })
 	return s
 }

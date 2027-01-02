@@ -216,6 +216,7 @@ func (a Environment) openVSCode(dir string) error {
 	if !exists(dir) {
 		return errf("the folder does not exist")
 	}
+	useShellPath() // opened with its command, VS Code does not look for it by itself. It can take seconds: once
 	for _, e := range []struct{ mac, linux, windows string }{
 		{"Visual Studio Code", "code", `Microsoft VS Code\Code.exe`},
 		{"Visual Studio Code - Insiders", "code-insiders", `Microsoft VS Code Insiders\Code - Insiders.exe`},
@@ -234,7 +235,6 @@ func (a Environment) openVSCode(dir string) error {
 				}
 			}
 		default:
-			useShellPath() // opened with this command, VS Code does not look for it by itself
 			if exe, err := exec.LookPath(e.linux); err == nil {
 				c := exec.Command(exe, dir)
 				if err := c.Start(); err != nil {
@@ -316,8 +316,9 @@ func connectEditor(f, wrapper string) (changed bool, err error) {
 	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
 		return false, err
 	}
-	if len(b) > 0 {
-		if err := writeAtomic(f+".bak-accountfence", b, 0o600); err != nil {
+	// The copy is the file as it was without us: disconnecting must not write over it.
+	if bak := f + ".bak-accountfence"; len(b) > 0 && (!strings.Contains(string(b), vscodeName) || !exists(bak)) {
+		if err := writeAtomic(bak, b, 0o600); err != nil {
 			return false, err
 		}
 	}
@@ -416,6 +417,8 @@ func setKey(t, key, value string) (string, error) {
 	if len(found) > 0 {
 		var without string
 		switch e := found[0]; {
+		case t[start:e.key] == "\n    " && t[e.end] == ',': // as added below: the rest goes back to how it was
+			without = t[:start] + t[e.after+1:]
 		case t[e.after] == ',':
 			without = t[:e.key] + strings.TrimLeft(t[e.after+1:], " \t\r\n")
 		case e.comma >= 0:

@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -20,6 +21,8 @@ func (e *list) String() string     { return strings.Join(*e, ",") }
 func (e *list) Set(s string) error { *e = append(*e, s); return nil }
 
 func main() {
+	// For the errors that come before the choice of the user is read.
+	language.Store(fromCode(cmp.Or(os.Getenv("ACCOUNTFENCE_LANG"), systemLanguage())))
 	args := os.Args[1:]
 	if startedByVSCode(os.Args[0]) {
 		a, err := newEnvironment()

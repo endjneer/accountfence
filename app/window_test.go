@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -38,6 +39,18 @@ func TestOtherUser(t *testing.T) {
 		if otherUser(unknown, server, 1) {
 			t.Errorf("%q refused", unknown)
 		}
+	}
+	// The same from the outside: the token is right, its user is not.
+	s := newServer(fakeEnv(t), server)
+	s.uid++
+	go http.Serve(l, s)
+	r, err := http.Post("http://"+server+"/api/enter", "", strings.NewReader(`{"t":"`+s.token+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body.Close()
+	if runtime.GOOS == "linux" && os.Getuid() != 0 && r.StatusCode != 403 {
+		t.Error("the code was given to another user:", r.StatusCode)
 	}
 }
 
@@ -124,6 +137,26 @@ func TestSave(t *testing.T) {
 	edited["before"], edited["folders"] = r.Profiles[0], r.Profiles[0].Folders
 	if d := ask("/api/save", edited); d.Error != "" || d.Profiles[0].Name != "Uno" || len(d.Profiles[0].Folders) != 3 || len(d.Created) != 0 {
 		t.Error(d)
+	}
+	// A session writes the organization by itself: it is not a change made elsewhere.
+	r, _ = a.load()
+	edited["before"] = r.Profiles[0]
+	if err := a.update(func(r *Registry) error { r.Profiles[0].Org = "org"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if d := ask("/api/save", edited); d.Error != "" || d.Profiles[0].Org != "org" {
+		t.Error(d)
+	}
+	// What a refused change created goes away with it, or at the next try nobody would say that it was not there.
+	for range 2 {
+		v := []map[string]any{{"name": "tre", "email": "tre@b.it", "folders": []string{"~/typo"}}, {"name": "quattro", "email": "quattro@b.it", "folders": []string{"~"}}}
+		if d := ask("/api/setup", v); d.Error == "" || exists(filepath.Join(a.Home, "typo")) {
+			t.Error(d)
+		}
+		edited["folders"] = append(slices.Clone(r.Profiles[0].Folders), "~/typo", "relative")
+		if d := ask("/api/save", edited); d.Error == "" || exists(filepath.Join(a.Home, "typo")) {
+			t.Error(d)
+		}
 	}
 	// Once the account that was there before has a profile, it is not offered again.
 	if d := ask("/api/setup", []map[string]any{{"name": "due", "email": "vecchio@b.it", "folders": []string{"~/due"}}}); d.Existing != "" || len(d.Profiles) != 2 {

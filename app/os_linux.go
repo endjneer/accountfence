@@ -64,7 +64,12 @@ func useShellPath() {
 	out, _ := c.Output() // without an answer PATH stays as it is
 	for _, line := range strings.Split(string(out), "\n") {
 		if v, ok := strings.CutPrefix(line, mark); ok && v != "" {
+			before := os.Getenv("PATH")
 			_ = os.Setenv("PATH", v)
+			// Shells with a language of their own, such as nushell, do not answer with a list of folders.
+			if _, err := exec.LookPath("sh"); err != nil {
+				_ = os.Setenv("PATH", before)
+			}
 		}
 	}
 }

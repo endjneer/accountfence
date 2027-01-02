@@ -33,5 +33,5 @@ shasum -a 256 --ignore-missing -c SHA256SUMS.txt       # macOS
 Get-FileHash AccountFence-VERSION-Setup.exe            # Windows (PowerShell), to compare by eye
 ```
 
-The Linux and Windows packages can also be built again: `app/build.sh VERSION`, on the same commit and with the
-same version of Go, gives the same files byte for byte.
+The Linux and Windows packages can also be built again: on Ubuntu 24.04, `app/build.sh VERSION` on the same commit
+and with the same version of Go gives the same files byte for byte.
