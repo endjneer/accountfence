@@ -36,13 +36,31 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(run(c, func() []string { return a.covered(r, r.Profiles[0]) }))
 	}
+	// What a test writes must not end up among the files of whoever runs it.
+	home, err := os.MkdirTemp("", "home")
+	if err != nil {
+		panic(err)
+	}
+	inHome(home, func(name, value string) { _ = os.Setenv(name, value) })
 	// A key in the terminal of whoever runs the tests would stop every message.
 	for _, kv := range os.Environ() {
 		if name, _, _ := strings.Cut(kv, "="); isAccountVar(name) {
 			os.Unsetenv(name)
 		}
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	_ = os.RemoveAll(home)
+	os.Exit(code)
+}
+
+// inHome sets the variables that lead to the files of the user.
+func inHome(home string, set func(name, value string)) {
+	for name, d := range map[string]string{"HOME": "", "USERPROFILE": "", "LOCALAPPDATA": "AppData/Local", "APPDATA": "AppData/Roaming"} {
+		set(name, filepath.Join(home, d))
+	}
+	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_CACHE_HOME"} {
+		set(name, "")
+	}
 }
 
 // seen is what the fake Claude leaves in its folder: what it was started with.
@@ -143,12 +161,8 @@ func printed(t *testing.T, file **os.File, f func()) string {
 func realEnv(t *testing.T) Environment {
 	t.Helper()
 	home, _ := filepath.EvalSymlinks(t.TempDir())
-	for name, d := range map[string]string{"HOME": "", "USERPROFILE": "", "LOCALAPPDATA": "AppData/Local", "APPDATA": "AppData/Roaming"} {
-		t.Setenv(name, filepath.Join(home, d))
-	}
-	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_CACHE_HOME", profileVar} {
-		t.Setenv(name, "")
-	}
+	inHome(home, t.Setenv)
+	t.Setenv(profileVar, "")
 	a, err := newEnvironment()
 	if err != nil {
 		t.Fatal(err)
